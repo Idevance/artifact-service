@@ -15,6 +15,14 @@ path = "src/lib.rs"
 name = "artifact-worker"
 path = "src/main.rs"
 
+[[bin]]
+name = "svg-safety-check"
+path = "src/bin/svg_safety_check.rs"
+required-features = ["svg-safety-check"]
+
+[features]
+svg-safety-check = []
+
 [dependencies]
 artifact-application = { workspace = true }
 artifact-infrastructure = { workspace = true }
