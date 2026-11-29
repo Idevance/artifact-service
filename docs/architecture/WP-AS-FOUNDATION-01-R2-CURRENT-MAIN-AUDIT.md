@@ -234,3 +234,12 @@ R2 交付应同步修正文档状态：
 - **R2-P1-01 Attempt heartbeat gap：已由 WP-AS-07 / PR #19 关闭。** Worker heartbeat 现在覆盖 render、upload、inspect、finalize 与 commit；新增 3 秒 lease + 4 秒 fake file-service upload 回归测试。CI 全绿，merge commit：`5b6581c0b3622c9dac1cce44f3d89214ed810465`。
 - 取消请求在对象存储 I/O 中仍需等待当前 HTTP 请求返回；这不是强制中断，需依赖后续 LMMS 幂等临时对象协议解决。
 - R2-P0-01、R2-P0-02、R2-P1-02、R2-P1-03、R2-P1-04 与 R2-P2 findings 仍保持未关闭，生产放行裁决不变。
+
+
+## 10. R2 后续关闭记录 — WP-AS-11（2026-11-29）
+
+R2 基线之后追加发现 **R2-P0-03 — SeeCode envelope / CLI spec shape mismatch**：API 持久化 `smark.seecode.input`，Worker 原样传递 envelope，而 vendored CLI 读取根级 `spec.type`；同时旧 `DIAGRAM_TYPES` 混用了 schema 文件名与真实 type slug。原 WP-AS-06 FakeRenderer E2E 未覆盖此真实 CLI 路径。
+
+**状态：已由 WP-AS-11 / PR #21 关闭。** Merge commit：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`。CI run `46225689152` 全绿；e7 在 Node 20 下真实执行 vendored SeeCode `render → export SVG`，并通过 SVG safety gate。类型清单与 `types.mjs` 的 45 个 TYPES + 15 个 ALIASES 对齐。
+
+仍未关闭：API 入队前逐字段 JSON Schema 验证、SVG 解析器/浏览器差分验证、File Service 两阶段对象生命周期、真实 issuer/V11/G7、ART-03B-03 runtime isolation 与 DeathConfirmed。生产放行裁决不变。
