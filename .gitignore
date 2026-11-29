@@ -1,6 +1,7 @@
 /target
 .env
 *.local.env
+.pub.env
 coverage/
 .workbuddy/
 .trae/
