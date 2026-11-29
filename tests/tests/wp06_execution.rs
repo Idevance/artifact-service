@@ -417,7 +417,11 @@ async fn e7_real_seecode_cli_renders_public_input_envelope() {
     );
     assert!(svg.contains("Real CLI envelope smoke"));
     let safety = artifact_worker::svg_safety::inspect_svg(&svg);
-    assert!(safety.is_clean(), "real SeeCode SVG failed sanitizer: {}", safety.summary());
+    assert!(
+        safety.is_clean(),
+        "real SeeCode SVG failed sanitizer: {}",
+        safety.summary()
+    );
 }
 
 #[sqlx::test(migrations = "../migrations")]
