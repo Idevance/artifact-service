@@ -81,7 +81,11 @@ const FORBIDDEN_ELEMENTS: &[(&str, &str, &str)] = &[
     ("iframe", "S_SVG_IFRAME", "产物不得包含 iframe"),
     ("object", "S_SVG_OBJECT", "产物不得包含 object"),
     ("embed", "S_SVG_EMBED", "产物不得包含 embed"),
-    ("link", "S_SVG_LINK", "产物不得包含 link 元素（可加载外部资源）"),
+    (
+        "link",
+        "S_SVG_LINK",
+        "产物不得包含 link 元素（可加载外部资源）",
+    ),
     (
         "audio",
         "S_SVG_MEDIA",
@@ -178,9 +182,7 @@ fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
     let root = document.root_element();
     let root_name = root.tag_name();
     let root_namespace = root_name.namespace();
-    if root_name.name() != "svg"
-        || root_namespace.is_some_and(|namespace| namespace != SVG_NS)
-    {
+    if root_name.name() != "svg" || root_namespace.is_some_and(|namespace| namespace != SVG_NS) {
         push_unique(
             report,
             "S_SVG_ROOT_INVALID",
@@ -744,12 +746,7 @@ fn is_external(value: &str) -> bool {
         .any(|scheme| lower.starts_with(scheme))
 }
 
-fn push_unique(
-    report: &mut SvgSafetyReport,
-    code: &str,
-    at: impl Into<String>,
-    message: String,
-) {
+fn push_unique(report: &mut SvgSafetyReport, code: &str, at: impl Into<String>, message: String) {
     let at = at.into();
     if report
         .violations
@@ -762,7 +759,11 @@ fn push_unique(
 }
 
 fn push(report: &mut SvgSafetyReport, code: &str, at: impl Into<String>, message: String) {
-    if report.violations.iter().any(|violation| violation.code == code) {
+    if report
+        .violations
+        .iter()
+        .any(|violation| violation.code == code)
+    {
         return;
     }
     report.violations.push(SafetyViolation {
