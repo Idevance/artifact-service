@@ -260,13 +260,16 @@ impl Executor {
                 }
             }
         };
-        if !heartbeat_handle.is_finished() {
-            heartbeat_handle.abort();
-        }
-
+        // Attempt heartbeat 必须覆盖完整生命周期，而不只是 render。
+        // upload / inspect / commit 期间继续续租；取消与 deadline 最终由
+        // heartbeat + commit 的数据库线性化检查裁决。不能在 render 完成后
+        // 立即 abort，否则慢对象存储 I/O 会让合法 Attempt 失租。
         let svg = match render_result {
             Some(Ok(svg)) => svg,
-            Some(Err(e)) => return self.report_render_failure(job, e).await,
+            Some(Err(e)) => {
+                heartbeat_handle.abort();
+                return self.report_render_failure(job, e).await;
+            }
             None => unreachable!("select resolved via signal branch already"),
         };
 
@@ -275,6 +278,7 @@ impl Executor {
         let svg_text = match String::from_utf8(svg) {
             Ok(text) => text,
             Err(_) => {
+                heartbeat_handle.abort();
                 let message = "render output is not valid UTF-8".to_string();
                 return self
                     .report_render_failure(
@@ -286,6 +290,7 @@ impl Executor {
         };
         let report = crate::svg_safety::inspect_svg(&svg_text);
         if !report.is_clean() {
+            heartbeat_handle.abort();
             return self
                 .report_render_failure(
                     job,
@@ -294,7 +299,11 @@ impl Executor {
                 .await;
         }
 
-        self.submit_output(job, svg_text.into_bytes()).await
+        // heartbeat 在整个对象上传、下载校验与单事务提交期间保持运行。
+        // DB commit 是成功/取消/失租的最终线性化点。
+        let result = self.submit_output(job, svg_text.into_bytes()).await;
+        heartbeat_handle.abort();
+        result
     }
 
     /// 渲染失败上报（确定性错误不重试；暂时性错误请求重试）。
