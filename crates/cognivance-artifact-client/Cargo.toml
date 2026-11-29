@@ -1,5 +1,5 @@
 [package]
-name = "artifact-client"
+name = "cognivance-artifact-client"
 description = "Independent Rust SDK for Cognivance Artifact Service (no platform-internal dependencies)"
 version.workspace = true
 edition.workspace = true

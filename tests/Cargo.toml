@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 artifact-api = { path = "../apps/artifact-api" }
-artifact-client = { workspace = true }
+cognivance-artifact-client = { workspace = true }
 artifact-contract = { workspace = true }
 artifact-application = { workspace = true }
 artifact-domain = { workspace = true }

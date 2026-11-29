@@ -6,7 +6,7 @@
 
 mod common;
 
-use artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
+use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use artifact_contract::{
     CreateArtifactRequest, CreateReferenceRequest, ListArtifactsQuery, SetCurrentVersionRequest,
     UpdateArtifactRequest,

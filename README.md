@@ -26,7 +26,7 @@ crates/artifact-domain       领域模型与不变量（纯规则，无 IO）
 crates/artifact-application  端口（ports）与应用服务
 crates/artifact-infrastructure  PostgreSQL 仓储、fail-closed 验证器、LMMS File Service 适配器
 crates/artifact-contract     API DTO 与统一错误信封（与 openapi/openapi.yaml 契约测试对齐）
-crates/artifact-client       独立 Rust SDK（Cognivance 平台消费者使用，零平台内部依赖）
+crates/cognivance-artifact-client  独立 Rust SDK（Cognivance 平台消费者使用，零平台内部依赖）
 openapi/openapi.yaml         OpenAPI 3.1 —— 唯一 API 描述来源
 migrations/                  服务自有迁移（独立于 Cognivance 主平台）
 migrations.sha256            已发布迁移的内容哈希；CI 与测试据此拒绝修改历史迁移
