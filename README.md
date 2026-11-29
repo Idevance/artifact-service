@@ -82,7 +82,7 @@ cargo run -p artifact-worker -- run            # 协调维护循环；SIGTERM / 
 Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读取用户委托。
 配置取值不合法时直接启动失败，不会静默回落默认值。
 
-## 当前状态（WP-AS-05 / WP-AS-06 / WP-AS-07 / WP-AS-11 已合并）
+## 当前状态（WP-AS-05 / WP-AS-06 / WP-AS-07 / WP-AS-11 / WP-AS-11.1 已合并）
 
 当前主干已实现 Artifact / Version / Reference 元数据管理、AS-1 durable creation identity、AS-2 caller identity、Version file-service 适配器，以及 GenerationJob 创建与 SeeCode Worker 执行链路。
 
