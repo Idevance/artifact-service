@@ -3,7 +3,7 @@
 > **审计结论：CHANGES REQUIRED / NOT APPROVED FOR PRODUCTION ENABLEMENT**
 >
 > 审计对象：`luqizheng/smark-artifact-service`
-> 基线：`main@718283c93b7946bb8f62b8abd33a9dc2fc3da94e`
+> 基线：`main@136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`（含 WP-AS-07 / PR #19 与 WP-AS-11 / PR #21）
 > 审计分支：`docs/wp-as-foundation-01-r2-current-main-audit`
 > 审计日期：2026-11-29
 > 范围：只读源码、Migration、部署、现有测试与实施报告审查；本报告不声称执行了生产环境验证、真实 LMMS 联调或本地全量测试。
@@ -30,8 +30,8 @@ WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处�
 
 ### 2.1 基线
 
-- main SHA：`718283c93b7946bb8f62b8abd33a9dc2fc3da94e`
-- 该基线包含 PR #17（WP-AS-06）及 PR #11 文档修正。
+- main SHA：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`
+- 该基线包含 PR #17（WP-AS-06）、PR #19（WP-AS-07）、PR #20（状态同步）与 PR #21（WP-AS-11）。
 - 本报告只把该 SHA 的文件内容作为源码审查依据；旧 PR #10/#13 的审计快照不作为当前实现证据。
 
 ### 2.2 审查文件
@@ -102,24 +102,15 @@ WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处�
 - 明确上传成功但 DB commit 失败、进程崩溃、删除失败、重试与孤儿对象回收策略；
 - 对 finalize、校验、回收进行真实 LMMS 集成测试。
 
-### R2-P1-01 — Attempt heartbeat 只覆盖 render 阶段
+### R2-P1-01 — Attempt heartbeat 生命周期监督
 
-**状态：OPEN / IMPLEMENTATION REQUIRED**
+<badge> CLOSED </badge>
 
-在 `apps/artifact-worker/src/execute.rs`：
-- heartbeat task 在开始渲染前启动；
-- `tokio::select!` 只围绕 `adapter.render()`；
-- render 返回后 heartbeat task 被 abort；
-- 后续 `submit_output()` 才执行 upload、inspect（info + 下载并重算 SHA-256）、finalize(no-op) 与 commit。
+**状态：CLOSED by WP-AS-07 / PR #19**
 
-因此 Attempt 在网络 I/O 阶段不再续租，也不再及时接收 cancel/deadline/stale 信号。数据库 commit 仍会检查 lease/cancel 并拒绝过期 Attempt，故此问题目前主要表现为：长 I/O 导致有效工作被判 stale、取消响应延迟、额外上传/补偿及孤儿对象风险；不能据此绕过数据库门禁。
+WP-AS-07 将 heartbeat 生命周期延长至 render、upload、inspect、finalize 与 commit；新增 e6 回归测试以 3 秒 lease + 4 秒 fake upload 验证慢上传期间仍持续续租。CI run #222 全绿，merge commit：`5b6581c0b3622c9dac1cce44f3d89214ed810465`。后续 PR #20 / #21 未回退该实现。
 
-**要求：**
-- heartbeat/supervisor 覆盖 render + upload + inspect + finalize + commit 全生命周期；
-- cancel/deadline/stale 信号必须能中断当前可取消的 I/O future；
-- commit 成功后才停止 heartbeat；
-- 增加确定性测试：上传/下载阻塞期间 lease 续租、cancel 到达、deadline 到达、lease stale；
-- 证明补偿删除失败时的对象清理闭环。
+**保留的相邻限制：** 对象存储 I/O 请求进行中，取消信号仍需等待当前 HTTP 请求返回；这不是 heartbeat 缺陷，依赖 LMMS 幂等临时对象/finalize 协议实现真正可中断取消，继续由 R2-P0-02 跟踪。不得把 heartbeat 已关闭解释为 OS/容器隔离已完成。
 
 ### R2-P1-02 — Worker Runtime Isolation / Death Confirmation 未实现验收
 
@@ -201,8 +192,8 @@ R2 交付应同步修正文档状态：
 | G7 跨服务联调 | BLOCKED | 三仓端到端证据 |
 | Version 对象生命周期 | PARTIAL | upload-intent/finalize/hash/recovery |
 | GenerationJob 主链 | IMPLEMENTED | 不代表生产可开放 |
-| Worker 全阶段租约监督 | GAP | heartbeat 覆盖整个 Attempt |
-| Worker OS/容器隔离 | BLOCKED | ART-03B-03 feasibility + 独立验收 |
+| Worker 全阶段租约监督 | PASS（WP-AS-07） | 保持 heartbeat 覆盖 render/upload/inspect/finalize/commit |
+| Worker OS/容器隔离 | BLOCKED | ART-03B-03 feasibility + 独立验收 |\n| Worker 字体外网请求 | OPEN（PR #23 pending） | 默认 system fonts；拒绝 google；真实 CLI 默认路径回归测试 |
 | SVG sanitizer | PARTIAL | 解析器级/浏览器差分验证 |
 | 输入 JSON Schema | PARTIAL | 版本化 schema 与双侧校验 |
 | Worker 容量与运维 | PARTIAL | 资源限制、指标、故障演练 |
@@ -217,10 +208,10 @@ R2 交付应同步修正文档状态：
 2. **WP-AS-08（P0）**：与 LMMS 协同完成 File Service 两阶段对象生命周期与孤儿回收协议。
 3. **WP-AS-09（P0）**：与 AI-PM / LMMS 联合完成 issuer、V11 撤销与 G7 联调。
 4. **WP-AS-10（P1）**：ART-03B-03 Linux runtime feasibility spike 与独立设计复审。
-5. **WP-AS-11（P1）**：SVG sanitizer 解析器/浏览器差分验证与输入 JSON Schema 冻结。
+5. **WP-AS-13（P1）**：SVG sanitizer 解析器/浏览器差分验证与输入 JSON Schema 冻结（原 R2 计划 WP-AS-11；WP-AS-11 已用于 envelope/真实 CLI）。
 6. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
 
-依赖关系：WP-AS-07 与 WP-AS-10 可并行；WP-AS-08 需要 LMMS 侧协作；WP-AS-09 需要 AI-PM 与 LMMS 协作。WP-AS-08/09/10 是生产放行前置，不能由文档完成替代。
+依赖关系：WP-AS-10 与 WP-AS-13 可并行；WP-AS-08 需要 LMMS 侧协作；WP-AS-09 需要 AI-PM 与 LMMS 协作。WP-AS-08/09/10 是生产放行前置，不能由文档完成替代。
 
 ## 8. R2 最终裁决
 
@@ -243,3 +234,22 @@ R2 基线之后追加发现 **R2-P0-03 — SeeCode envelope / CLI spec shape mis
 **状态：已由 WP-AS-11 / PR #21 关闭。** Merge commit：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`。CI run `46225689152` 全绿；e7 在 Node 20 下真实执行 vendored SeeCode `render → export SVG`，并通过 SVG safety gate。类型清单与 `types.mjs` 的 45 个 TYPES + 15 个 ALIASES 对齐。
 
 仍未关闭：API 入队前逐字段 JSON Schema 验证、SVG 解析器/浏览器差分验证、File Service 两阶段对象生命周期、真实 issuer/V11/G7、ART-03B-03 runtime isolation 与 DeathConfirmed。生产放行裁决不变。
+
+
+## 11. R2 后续发现 — Worker 字体外网请求（2026-11-29）
+
+**R2-P1-05 — SeeCode Google Fonts 导致 Worker 外网请求及文本字符外泄**
+
+**状态：OPEN / SECURITY HARDENING（PR #23 pending）**
+
+独立追踪 vendored SeeCode 的默认配置与 SVG 导出路径发现：
+- `tools/seecode/scripts/lib/config/config.mjs` 默认 `fonts='google'`；
+- 当输入 envelope 未提供 `options.font_mode` 时，旧 Worker Adapter 未覆盖该默认值；
+- `tools/seecode/scripts/lib/page.mjs` 会生成 Google Fonts stylesheet；`tools/seecode/scripts/lib/export/fonts.mjs` 的 `embedFonts()` 会向 Google Fonts / 字体主机发起 `fetch()`，并将从图中文字提取的字符集合放入 `text=` 请求参数；
+- Worker 子进程清理凭据和环境变量，但 ART-03B-03 OS/容器网络隔离尚未验收；PR #21 的 e7 显式传入 `font_mode=system`，未覆盖省略选项的默认路径。
+
+**关闭措施：** PR #23（WP-AS-11.1）强制 Worker 编译结果默认 `fonts=system`，API admission 与 Worker Adapter 两侧拒绝 `font_mode=google`，并修改真实 CLI e7 省略 `font_mode` 以验证默认离线安全。PR #23 合并且 CI 通过后，本 finding 可关闭为“SeeCode 字体导出路径已 fail-closed”；但这不替代 ART-03B-03 对整个执行进程的网络隔离。
+
+## 12. 工作包编号修订
+
+R2 原计划将 **WP-AS-11** 用于 SVG sanitizer / 输入 schema hardening；实际 WP-AS-11 已用于 envelope 编译与真实 CLI 验证。为避免编号冲突，未完成的 sanitizer / schema hardening 后续统一编号为 **WP-AS-13**。WP-AS-11.1 专指 Worker Google Fonts 外网请求关闭，不代表整个 runtime egress isolation 已完成。
