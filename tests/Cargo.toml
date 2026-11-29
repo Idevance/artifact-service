@@ -19,6 +19,7 @@ artifact-worker = { path = "../apps/artifact-worker" }
 axum = { workspace = true }
 tokio = { workspace = true }
 sqlx = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 uuid = { workspace = true }
@@ -60,6 +61,10 @@ path = "tests/contract_openapi.rs"
 [[test]]
 name = "sdk_contract"
 path = "tests/sdk_contract.rs"
+
+[[test]]
+name = "sdk_delegation"
+path = "tests/sdk_delegation.rs"
 
 [[test]]
 name = "worker_coordination"

@@ -273,7 +273,6 @@ fn as2_37_openapi_mirrors_caller_identity_contract() {
 /// AS2-38：新增稳定错误码进入 contract 映射（HTTP status + 不可重试）。
 #[test]
 fn as2_38_new_error_codes_are_mapped() {
-    use artifact_contract::ErrorEnvelope;
     use artifact_domain::DomainError;
 
     let cases = [
@@ -299,7 +298,7 @@ fn as2_38_new_error_codes_are_mapped() {
         ),
     ];
     for (err, code, status) in cases {
-        let envelope = ErrorEnvelope::from_domain(&err, None);
+        let envelope = artifact_api::error::domain_envelope(&err, None);
         assert_eq!(envelope.error.code, code);
         assert_eq!(envelope.http_status(), status, "{code} status");
         assert!(!envelope.error.retryable, "{code} must be non-retryable");

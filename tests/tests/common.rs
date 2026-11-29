@@ -7,10 +7,14 @@ use artifact_application::{
     AdapterCapabilities, DelegationVerifier, canonical_request_fingerprint,
 };
 use artifact_domain::{Action, Actor, ActorType, Delegation, TenantScope};
+use artifact_infrastructure::delegation::{AiPmDelegationVerifier, TrustedIssuer};
 use artifact_infrastructure::test_support::{TestDelegationVerifier, TestTokenBinding};
+use async_trait::async_trait;
+use axum::routing::get;
 use sha2::Digest;
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 use uuid::Uuid;
 
 /// 固定 fixture 作用域（每个测试库独立，无冲突风险）。
@@ -529,4 +533,154 @@ pub async fn sql_register_ready_output(
     .await
     .unwrap();
     sha256
+}
+
+// ── SDK 契约测试：真实委托验证链（候选 B）────────────────────────────────
+
+/// 进程内 JWKS 回环服务器：原样发布给定的 JWKS（SDK 导出的公钥），返回基址。
+pub async fn spawn_jwks(jwks: serde_json::Value) -> String {
+    let app = axum::Router::new().route(
+        "/.well-known/jwks.json",
+        get(move || {
+            let body = axum::Json(jwks.clone());
+            async move { body }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("jwks server");
+    });
+    format!("http://{addr}")
+}
+
+/// 生产验证器（非测试替身）：`ai-pm` 为受信 issuer，JWKS 取自 `jwks_base`。
+pub fn real_verifier(jwks_base: &str) -> Arc<AiPmDelegationVerifier> {
+    Arc::new(
+        AiPmDelegationVerifier::new(vec![TrustedIssuer::new(
+            "ai-pm",
+            format!("{jwks_base}/.well-known/jwks.json"),
+        )])
+        .expect("verifier assembly"),
+    )
+}
+
+// ── SDK 委托签发面测试装置（真实 RS256 + 生产验证器）─────────────────────────
+
+/// SDK 互通测试使用的 kid。
+pub const SDK_KID: &str = "sdk-test-key-1";
+
+/// 运行期生成的 RSA-2048 私钥（PKCS#8 PEM）；仅存在于测试进程内存。
+pub fn sdk_test_key_pem() -> String {
+    use rand::rngs::OsRng;
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    rsa::RsaPrivateKey::new(&mut OsRng, 2048)
+        .expect("test keygen")
+        .to_pkcs8_pem(LineEnding::LF)
+        .expect("pkcs8 pem")
+        .to_string()
+}
+
+/// 三把互不相同的测试私钥：当前、轮换后、以及从未发布到 JWKS 的一把。
+pub static SDK_KEY_PRIMARY: LazyLock<String> = LazyLock::new(sdk_test_key_pem);
+pub static SDK_KEY_ROTATED: LazyLock<String> = LazyLock::new(sdk_test_key_pem);
+pub static SDK_KEY_STRANGER: LazyLock<String> = LazyLock::new(sdk_test_key_pem);
+
+/// 一次业务委托的授权事实（固定 fixture 作用域，带 lmms_tid 追溯）。
+pub fn sdk_grant() -> artifact_client::Grant {
+    artifact_client::Grant::new(TENANT, PROJECT_1, "user-1", Uuid::from_u128(0xD31E))
+        .lmms_tid(LMMS_TID.to_string())
+}
+
+/// 启动使用**生产验证器**的 API：JWKS 由进程内回环服务器发布。
+pub async fn spawn_live(pool: sqlx::PgPool, jwks: &artifact_client::JwkSet) -> String {
+    let jwks_base = spawn_jwks(serde_json::to_value(jwks).unwrap()).await;
+    spawn_app(pool, real_verifier(&jwks_base)).await
+}
+
+pub fn sdk_client(base: &str) -> artifact_client::ArtifactClient {
+    artifact_client::ArtifactClient::new(artifact_client::ArtifactClientConfig::new(base)).unwrap()
+}
+
+pub fn delegating(
+    base: &str,
+    signer: artifact_client::SharedDelegationSigner,
+) -> artifact_client::DelegatingClient {
+    artifact_client::DelegatingClient::new(Arc::new(sdk_client(base)), signer)
+}
+
+/// AI-PM 侧签发钩子的参考实现：先登记签发记录（“签发即写”），再调用内层纯签名。
+pub struct RecordingSigner {
+    inner: artifact_client::Rs256Signer,
+    issued: Mutex<Vec<(artifact_client::DelegationClaims, String)>>,
+}
+
+impl RecordingSigner {
+    pub fn new(inner: artifact_client::Rs256Signer) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            issued: Mutex::new(Vec::new()),
+        })
+    }
+
+    pub fn count(&self) -> usize {
+        self.issued.lock().unwrap().len()
+    }
+
+    pub fn tokens(&self) -> Vec<String> {
+        self.issued
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, token)| token.clone())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl artifact_client::DelegationSigner for RecordingSigner {
+    fn issuer(&self) -> &str {
+        self.inner.issuer()
+    }
+
+    fn token_ttl(&self) -> Duration {
+        self.inner.ttl()
+    }
+
+    async fn sign(
+        &self,
+        claims: &artifact_client::DelegationClaims,
+    ) -> Result<String, artifact_client::SdkError> {
+        let token = self.inner.sign_claims(claims)?;
+        self.issued
+            .lock()
+            .unwrap()
+            .push((claims.clone(), token.clone()));
+        Ok(token)
+    }
+}
+
+/// 签发记录写不进去的钩子：必须不签发、不发请求（契约 §5.1 fail-closed）。
+pub struct RefusingSigner {
+    pub inner: artifact_client::Rs256Signer,
+}
+
+#[async_trait]
+impl artifact_client::DelegationSigner for RefusingSigner {
+    fn issuer(&self) -> &str {
+        self.inner.issuer()
+    }
+
+    fn token_ttl(&self) -> Duration {
+        self.inner.ttl()
+    }
+
+    async fn sign(
+        &self,
+        _claims: &artifact_client::DelegationClaims,
+    ) -> Result<String, artifact_client::SdkError> {
+        Err(artifact_client::SdkError::Delegation(
+            "pm_delegation record could not be persisted".into(),
+        ))
+    }
 }
