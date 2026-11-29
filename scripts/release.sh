@@ -39,7 +39,7 @@ set -euo pipefail
 KELLNR_REGISTRY="${KELLNR_REGISTRY:-kellnr}"
 KELLNR_URL="${KELLNR_URL:-http://192.168.2.12:16444}"
 RELEASE_REGISTRY="${RELEASE_REGISTRY:-zhcoder-docker-registry.com:8000}"
-RELEASE_REPO="${RELEASE_REPO:-smark}"
+RELEASE_REPO="${RELEASE_REPO:-cognivance}"
 
 # 发布顺序固定：client 依赖 contract 的已发布版本。
 SDK_CRATES=(artifact-contract artifact-client)
