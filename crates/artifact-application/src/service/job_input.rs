@@ -209,8 +209,14 @@ pub fn validate_job_input_envelope(
     check_array_cap(diagram, "edges", MAX_EDGES, "TOO_MANY_EDGES")?;
 
     if let Some(opts) = options {
-        if opts.as_object().is_none() {
-            return Err(err("INVALID_ENVELOPE", "options"));
+        let opts_object = opts
+            .as_object()
+            .ok_or_else(|| err("INVALID_ENVELOPE", "options"))?;
+        if opts_object
+            .get("font_mode")
+            .is_some_and(|mode| mode.as_str() != Some("system"))
+        {
+            return Err(err("INVALID_ENVELOPE", "options.font_mode"));
         }
         validate_value(opts, "options", 1, &mut budget)?;
     }
@@ -556,6 +562,11 @@ mod tests {
         );
         assert_eq!(with(&json!("light")).unwrap_err().code, "INVALID_ENVELOPE");
         with(&json!({"theme": "light"})).expect("flat options are accepted");
+        with(&json!({"font_mode": "system"})).expect("system fonts are accepted");
+        assert_eq!(
+            with(&json!({"font_mode": "google"})).unwrap_err().field,
+            "options.font_mode"
+        );
     }
 
     #[test]
