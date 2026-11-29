@@ -3,7 +3,7 @@
 //! 拓扑：Worker `Executor`（真实 `PgWorkerCoordination` + 真实
 //! `FileServiceStorage` ↔ loopback fake LMMS token/file-service）+ 可编程
 //! FakeRenderer（注入 [`GeneratorAdapter`]，覆盖四类渲染结果）。
-//! 真实 vendored CLI 的本地冒烟由 `--features real-cli` 门控（CI 无 node）。
+//! e7 使用 CI 明确安装的 Node 20 调用真实 vendored CLI；其他 E2E 注入 FakeRenderer。
 //!
 //! 场景：
 //! * e1 全链：claim → 渲染（合法 SVG）→ 上传 → inspect 重算 sha256 →
@@ -21,7 +21,7 @@ use artifact_infrastructure::file_service::service_jwt::ServiceJwtMinter;
 use artifact_infrastructure::file_service::storage::{FileServiceConfig, FileServiceStorage};
 use artifact_infrastructure::postgres::PgWorkerCoordination;
 use artifact_worker::execute::Executor;
-use artifact_worker::seecode_adapter::{GeneratorAdapter, SEECODE_ADAPTER_VERSION};
+use artifact_worker::seecode_adapter::{GeneratorAdapter, SEECODE_ADAPTER_VERSION, SeeCodeAdapter};
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -382,6 +382,46 @@ async fn e4_rejected_input_fails_without_retry(pool: sqlx::PgPool) {
         "deterministic input rejection must not retry"
     );
     assert_eq!(error_code.as_deref(), Some("INPUT_REJECTED"));
+}
+
+#[tokio::test]
+async fn e7_real_seecode_cli_renders_public_input_envelope() {
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/seecode/scripts/seecode.mjs");
+    let adapter = SeeCodeAdapter::new(cli);
+    let input = serde_json::json!({
+        "schema": "smark.seecode.input",
+        "schema_version": "1",
+        "diagram": {
+            "type": "architecture",
+            "title": "Real CLI envelope smoke",
+            "nodes": [
+                {"id": "api", "label": "API"},
+                {"id": "db", "label": "Database"}
+            ],
+            "edges": [["api", "db", "writes"]]
+        },
+        "options": {"theme": "light", "font_mode": "system"},
+        "provenance": {"source_system": "artifact-service-ci", "source_schema": "test/1"}
+    });
+
+    let svg = adapter
+        .render(&input)
+        .await
+        .expect("real vendored SeeCode CLI must render the public envelope");
+    let svg = String::from_utf8(svg).expect("SVG must be UTF-8");
+    assert!(
+        svg.contains("<svg"),
+        "expected SVG output, got: {}",
+        svg.chars().take(500).collect::<String>()
+    );
+    assert!(svg.contains("Real CLI envelope smoke"));
+    let safety = artifact_worker::svg_safety::inspect_svg(&svg);
+    assert!(
+        safety.is_clean(),
+        "real SeeCode SVG failed sanitizer: {}",
+        safety.summary()
+    );
 }
 
 #[sqlx::test(migrations = "../migrations")]
