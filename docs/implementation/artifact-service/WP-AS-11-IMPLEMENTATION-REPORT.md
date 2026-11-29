@@ -1,7 +1,7 @@
 # WP-AS-11 — SeeCode 输入 envelope 编译与真实 CLI 验证
 
-> 状态：Implementation PR / CI pending
-> 基线：当前 main（PR #19 已合并）
+> 状态：Merged to main（PR #21；merge commit `136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`）
+> 基线：main 包含 WP-AS-07（PR #19）后的当前代码
 > 目标：修复 R2 复核发现的真实 SeeCode CLI 输入契约不匹配，以及 diagram type allowlist 与 CLI 注册表不一致的问题。
 
 ## 1. 根因
@@ -43,7 +43,7 @@ Artifact Service 持久化的公开输入是：
 - Unit：envelope 转换后根级 `type`、`title`、`nodes`、`edges` 正确；theme/font_mode 映射正确；schema/provenance/options wrapper 不进入 CLI spec。
 - Unit：未知 options、错误 schema/version、未知 type、非法 provenance 均拒绝。
 - Registry：60 个 type slug 必须存在于 vendored `types.mjs`；拒绝 `common`、`graph` 这种 schema 名称。
-- E2E（新增 e7）：在 CI Node 20 环境实际执行 vendored SeeCode `render → export SVG`，使用公开 envelope，断言真实 SVG 与 title 输出。
+- E2E（新增 e7）：在 CI Node 20 环境实际执行 vendored SeeCode `render → export SVG`，使用公开 envelope，断言真实 SVG 与 title 输出，并确认通过 `svg_safety::inspect_svg`。
 
 ## 4. 尚未解决的边界
 
