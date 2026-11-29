@@ -265,9 +265,9 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
     if !DIAGRAM_TYPES.contains(&diagram_type) {
-        return Err(AdapterError::Rejected(format!(
-            "diagram.type '{diagram_type}' is not a supported SeeCode type"
-        )));
+        return Err(AdapterError::Rejected(
+            "diagram.type is not a supported SeeCode type".into(),
+        ));
     }
 
     if let Some(provenance) = root.get("provenance") {
@@ -325,9 +325,9 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
                     spec.insert("fonts".into(), serde_json::Value::String(font_mode.into()));
                 }
                 _ => {
-                    return Err(AdapterError::Rejected(format!(
-                        "unsupported input option '{key}'"
-                    )));
+                    return Err(AdapterError::Rejected(
+                        "input.options contains an unsupported field".into(),
+                    ));
                 }
             }
         }
