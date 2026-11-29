@@ -209,7 +209,7 @@ fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
             let namespace = attribute.namespace();
 
             let namespace_allowed = match namespace {
-                None => attribute_name == "xmlns" || true,
+                None => true,
                 Some(XLINK_NS) => attribute_name == "href",
                 Some(XML_NS) => matches!(attribute_name.as_str(), "space" | "lang" | "id"),
                 Some(roxmltree::NS_XMLNS_URI) => true,
@@ -350,7 +350,7 @@ fn find_css_urls_case_insensitive(css: &str) -> Vec<String> {
     let mut cursor = 0usize;
 
     while cursor < bytes.len() {
-        if matches!(bytes[cursor], b'\\'' | b'"') {
+        if matches!(bytes[cursor], b'\'' | b'"') {
             let quote = bytes[cursor];
             cursor += 1;
             while cursor < bytes.len() && bytes[cursor] != quote {
@@ -372,7 +372,7 @@ fn find_css_urls_case_insensitive(css: &str) -> Vec<String> {
             while end < bytes.len() {
                 match (quote, bytes[end]) {
                     (Some(current), byte) if byte == current => quote = None,
-                    (None, b'\\'' | b'"') => quote = Some(bytes[end]),
+                    (None, b'\'' | b'"') => quote = Some(bytes[end]),
                     (None, b')') => break,
                     _ => {}
                 }
@@ -387,7 +387,7 @@ fn find_css_urls_case_insensitive(css: &str) -> Vec<String> {
             if target.len() >= 2 {
                 let first = target.as_bytes()[0];
                 let last = target.as_bytes()[target.len() - 1];
-                if (first == b'\\'' && last == b'\\'') || (first == b'"' && last == b'"') {
+                if (first == b'\'' && last == b'\'') || (first == b'"' && last == b'"') {
                     target = &target[1..target.len() - 1];
                 }
             }
