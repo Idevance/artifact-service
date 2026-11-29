@@ -1,0 +1,33 @@
+name: WP-AS-13B temporary npm lockfile bootstrap
+
+on:
+  push:
+    branches:
+      - test/wp-as-13b-browser-differential
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate deterministic browser test lockfile
+        run: npm install --package-lock-only --ignore-scripts --prefix tests/browser
+      - name: Commit package-lock.json
+        run: |
+          if git diff --quiet -- tests/browser/package-lock.json; then
+            echo "package-lock.json already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tests/browser/package-lock.json
+          git commit -m "build(test): lock Playwright browser test dependencies"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
