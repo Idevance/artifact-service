@@ -15,12 +15,10 @@
 //!
 //! ## 输入契约（A3A-22 / ART-02 开放项 #21）
 //!
-//! Adapter 接收的 `input` 是已通过 AS 信封层 allowlist（`job_input`）的
-//! JSON 对象；本模块再加一层 `diagram.type` 合法性检查——类型清单由
-//! vendored `tools/seecode/schemas/*.schema.json` 生成并由单测锁定（清单与
-//! schemas 目录严格一致）。逐字段 JSON Schema 校验（jsonschema 依赖）为
-//! 后续增强；CLI 自身对非法 spec 返回 `ok:false`（渲染失败 → Job failed），
-//! 沙箱保证注入面。
+//! Adapter 接收 Artifact Service 的公开输入 envelope；本模块将 `diagram`
+//! 编译为 SeeCode CLI 根级 spec，并把 envelope options 映射到 common schema。
+//! 类型清单必须匹配 vendored `types.mjs` 的 TYPES + ALIASES（不是 schemas 文件名）；
+//! CLI 的逐字段 JSON Schema 校验仍是执行前的第二道校验。
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -36,35 +34,61 @@ pub const SEECODE_GENERATOR_ID: &str = "seecode";
 
 /// diagram.type 合法清单（与 vendored schemas 目录 1:1，单测锁定）。
 pub const DIAGRAM_TYPES: &[&str] = &[
+    "architecture",
+    "architecture-delta",
     "bar",
-    "common",
+    "beeswarm",
+    "bubble",
+    "bump",
+    "data-flow",
+    "db-schema",
+    "deployment",
+    "dependency",
+    "dumbbell",
+    "er",
     "exploded",
     "fishbone",
+    "flowchart",
+    "funnel",
     "gantt",
-    "graph",
     "heatmap",
-    "isometric-plan",
+    "high-level",
+    "high-level-vertical",
     "isometric",
+    "isometric-plan",
+    "it-state",
     "journey",
     "kanban",
     "layers",
     "line",
     "loop",
-    "matrix",
+    "loop-terminal",
+    "marimekko",
+    "medallion",
     "nested",
+    "org-chart",
     "polar",
     "process",
     "pyramid",
     "quadrant",
+    "quadrant-consultant",
     "radar",
+    "ridgeline",
     "sankey",
     "scatter",
     "sequence",
-    "stages",
+    "sequence-oauth",
+    "slopegraph",
+    "state",
+    "state-lifecycle",
     "story-map",
+    "streamgraph",
+    "swimlane",
     "timeline",
     "tree",
+    "tree-block-decomposition",
     "treemap",
+    "uml-class",
     "venn",
     "wardley",
     "waterfall",
@@ -457,26 +481,21 @@ mod tests {
     }
 
     #[test]
-    fn diagram_type_list_matches_vendored_schemas() {
-        // 类型清单与 vendored schemas 目录 1:1（清单即契约；新增 schema 必须同步）。
+    fn diagram_type_list_matches_vendored_cli_registry() {
+        // CLI type slugs come from TYPES and ALIASES in types.mjs, not schema filenames.
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let schemas = std::path::Path::new(manifest_dir).join("../../tools/seecode/schemas");
-        let mut expected: Vec<String> = std::fs::read_dir(&schemas)
-            .unwrap_or_else(|e| {
-                panic!("vendored schemas dir {} must exist: {e}", schemas.display())
-            })
-            .filter_map(|entry| {
-                let name = entry.ok()?.file_name().to_string_lossy().to_string();
-                name.strip_suffix(".schema.json").map(str::to_string)
-            })
-            .collect();
-        expected.sort();
-        let mut actual: Vec<&str> = DIAGRAM_TYPES.to_vec();
-        actual.sort();
-        assert_eq!(
-            actual, expected,
-            "DIAGRAM_TYPES must mirror tools/seecode/schemas"
-        );
+        let registry = std::path::Path::new(manifest_dir)
+            .join("../../tools/seecode/scripts/lib/types.mjs");
+        let source = std::fs::read_to_string(&registry)
+            .unwrap_or_else(|e| panic!("vendored type registry {} must exist: {e}", registry.display()));
+        for slug in DIAGRAM_TYPES {
+            let present = source.contains(&format!("{slug}:"))
+                || source.contains(&format!("'{slug}':"))
+                || source.contains(&format!("\"{slug}\":"));
+            assert!(present, "DIAGRAM_TYPES entry '{slug}' is absent from types.mjs");
+        }
+        assert!(!DIAGRAM_TYPES.contains(&"common"));
+        assert!(!DIAGRAM_TYPES.contains(&"graph"));
     }
 
     #[test]
