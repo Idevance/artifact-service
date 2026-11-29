@@ -44,6 +44,8 @@ pub const DIAGRAM_TYPES: &[&str] = &[
     "db-schema",
     "deployment",
     "dependency",
+    "dp-integration",
+    "dp-security-matrix",
     "dumbbell",
     "er",
     "exploded",
