@@ -233,19 +233,24 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
         "options",
         "provenance",
     ];
-    if root.keys().any(|key| !ALLOWED_FIELDS.contains(&key.as_str())) {
+    if root
+        .keys()
+        .any(|key| !ALLOWED_FIELDS.contains(&key.as_str()))
+    {
         return Err(AdapterError::Rejected(
             "input envelope contains an unsupported field".into(),
         ));
     }
-    if root.get("schema").and_then(serde_json::Value::as_str)
-        != Some("smark.seecode.input")
-    {
+    if root.get("schema").and_then(serde_json::Value::as_str) != Some("smark.seecode.input") {
         return Err(AdapterError::Rejected(
             "input schema must be smark.seecode.input".into(),
         ));
     }
-    if root.get("schema_version").and_then(serde_json::Value::as_str) != Some("1") {
+    if root
+        .get("schema_version")
+        .and_then(serde_json::Value::as_str)
+        != Some("1")
+    {
         return Err(AdapterError::Rejected(
             "unsupported input schema version".into(),
         ));
@@ -270,7 +275,10 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
             .as_object()
             .ok_or_else(|| AdapterError::Rejected("input.provenance must be an object".into()))?;
         for (key, value) in provenance {
-            if !matches!(key.as_str(), "source_system" | "source_schema" | "correlation_id") {
+            if !matches!(
+                key.as_str(),
+                "source_system" | "source_schema" | "correlation_id"
+            ) {
                 return Err(AdapterError::Rejected(
                     "input.provenance contains an unsupported field".into(),
                 ));
@@ -499,10 +507,14 @@ mod tests {
     fn diagram_type_list_matches_vendored_cli_registry() {
         // CLI type slugs come from TYPES and ALIASES in types.mjs, not schema filenames.
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let registry = std::path::Path::new(manifest_dir)
-            .join("../../tools/seecode/scripts/lib/types.mjs");
-        let source = std::fs::read_to_string(&registry)
-            .unwrap_or_else(|e| panic!("vendored type registry {} must exist: {e}", registry.display()));
+        let registry =
+            std::path::Path::new(manifest_dir).join("../../tools/seecode/scripts/lib/types.mjs");
+        let source = std::fs::read_to_string(&registry).unwrap_or_else(|e| {
+            panic!(
+                "vendored type registry {} must exist: {e}",
+                registry.display()
+            )
+        });
         assert_eq!(DIAGRAM_TYPES.len(), 60, "TYPES + ALIASES count changed");
         for slug in DIAGRAM_TYPES {
             let present = source.contains(&format!("{slug}:"))
