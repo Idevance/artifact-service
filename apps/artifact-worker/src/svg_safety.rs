@@ -81,6 +81,7 @@ const FORBIDDEN_ELEMENTS: &[(&str, &str, &str)] = &[
     ("iframe", "S_SVG_IFRAME", "产物不得包含 iframe"),
     ("object", "S_SVG_OBJECT", "产物不得包含 object"),
     ("embed", "S_SVG_EMBED", "产物不得包含 embed"),
+    ("link", "S_SVG_LINK", "产物不得包含 link 元素（可加载外部资源）"),
     (
         "audio",
         "S_SVG_MEDIA",
@@ -742,6 +743,9 @@ fn push_unique(
 }
 
 fn push(report: &mut SvgSafetyReport, code: &str, at: impl Into<String>, message: String) {
+    if report.violations.iter().any(|violation| violation.code == code) {
+        return;
+    }
     report.violations.push(SafetyViolation {
         code: code.to_string(),
         at: at.into(),
