@@ -179,7 +179,7 @@ pub fn validate_job_input_envelope(
         for (key, value) in render_options {
             match key.as_str() {
                 "theme" if matches!(value.as_str(), Some("light" | "dark" | "terminal")) => {}
-                "font_mode" if matches!(value.as_str(), Some("system" | "google")) => {}
+                "font_mode" if matches!(value.as_str(), Some("system")) => {}
                 "theme" => return Err(err("INVALID_ENVELOPE", "input.options.theme")),
                 "font_mode" => return Err(err("INVALID_ENVELOPE", "input.options.font_mode")),
                 _ => return Err(err("UNKNOWN_FIELD", "input.options")),
@@ -209,8 +209,14 @@ pub fn validate_job_input_envelope(
     check_array_cap(diagram, "edges", MAX_EDGES, "TOO_MANY_EDGES")?;
 
     if let Some(opts) = options {
-        if opts.as_object().is_none() {
-            return Err(err("INVALID_ENVELOPE", "options"));
+        let opts_object = opts
+            .as_object()
+            .ok_or_else(|| err("INVALID_ENVELOPE", "options"))?;
+        if opts_object
+            .get("font_mode")
+            .is_some_and(|mode| mode.as_str() != Some("system"))
+        {
+            return Err(err("INVALID_ENVELOPE", "options.font_mode"));
         }
         validate_value(opts, "options", 1, &mut budget)?;
     }
@@ -535,6 +541,10 @@ mod tests {
         bad_theme["options"] = json!({"theme": "auto"});
         assert_eq!(rejected(&bad_theme).field, "input.options.theme");
 
+        let mut external_fonts = envelope(json!([]), json!([]));
+        external_fonts["options"] = json!({"font_mode": "google"});
+        assert_eq!(rejected(&external_fonts).field, "input.options.font_mode");
+
         let mut bad_provenance = envelope(json!([]), json!([]));
         bad_provenance["provenance"] = json!({"unexpected": "must-not-pass"});
         assert_eq!(rejected(&bad_provenance).field, "input.provenance");
@@ -552,6 +562,11 @@ mod tests {
         );
         assert_eq!(with(&json!("light")).unwrap_err().code, "INVALID_ENVELOPE");
         with(&json!({"theme": "light"})).expect("flat options are accepted");
+        with(&json!({"font_mode": "system"})).expect("system fonts are accepted");
+        assert_eq!(
+            with(&json!({"font_mode": "google"})).unwrap_err().field,
+            "options.font_mode"
+        );
     }
 
     #[test]

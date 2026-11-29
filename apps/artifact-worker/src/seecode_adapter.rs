@@ -295,6 +295,11 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
     }
 
     let mut spec = diagram.clone();
+    // Worker rendering must be offline-safe. SeeCode defaults to Google Fonts,
+    // whose export path performs outbound fetches and sends diagram characters
+    // in the font subset query. Until runtime egress isolation is approved,
+    // force system fonts even when callers omit options.
+    spec.insert("fonts".into(), serde_json::Value::String("system".into()));
     if let Some(options) = root.get("options") {
         let options = options
             .as_object()
@@ -317,12 +322,12 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
                     let font_mode = value.as_str().ok_or_else(|| {
                         AdapterError::Rejected("input.options.font_mode must be a string".into())
                     })?;
-                    if !matches!(font_mode, "system" | "google") {
+                    if font_mode != "system" {
                         return Err(AdapterError::Rejected(
-                            "input.options.font_mode must be system or google".into(),
+                            "input.options.font_mode must be system until Worker egress isolation is enabled".into(),
                         ));
                     }
-                    spec.insert("fonts".into(), serde_json::Value::String(font_mode.into()));
+                    spec.insert("fonts".into(), serde_json::Value::String("system".into()));
                 }
                 _ => {
                     return Err(AdapterError::Rejected(
@@ -485,6 +490,31 @@ mod tests {
             compile_input_envelope(&input),
             Err(AdapterError::Rejected(_))
         ));
+    }
+
+    #[test]
+    fn google_fonts_mode_is_rejected_until_worker_egress_is_isolated() {
+        let input = serde_json::json!({
+            "schema": "smark.seecode.input",
+            "schema_version": "1",
+            "diagram": {"type": "architecture", "nodes": []},
+            "options": {"font_mode": "google"}
+        });
+        assert!(matches!(
+            compile_input_envelope(&input),
+            Err(AdapterError::Rejected(_))
+        ));
+    }
+
+    #[test]
+    fn omitted_font_mode_defaults_to_system_fonts() {
+        let input = serde_json::json!({
+            "schema": "smark.seecode.input",
+            "schema_version": "1",
+            "diagram": {"type": "architecture", "nodes": []}
+        });
+        let spec = compile_input_envelope(&input).expect("valid envelope");
+        assert_eq!(spec["fonts"], "system");
     }
 
     #[test]

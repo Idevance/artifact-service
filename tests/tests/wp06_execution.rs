@@ -401,7 +401,9 @@ async fn e7_real_seecode_cli_renders_public_input_envelope() {
             ],
             "edges": [["api", "db", "writes"]]
         },
-        "options": {"theme": "light", "font_mode": "system"},
+        // Omitted font_mode must compile to system fonts; the real CLI path
+        // must not make outbound Google Fonts requests from the Worker.
+        "options": {"theme": "light"},
         "provenance": {"source_system": "artifact-service-ci", "source_schema": "test/1"}
     });
 
