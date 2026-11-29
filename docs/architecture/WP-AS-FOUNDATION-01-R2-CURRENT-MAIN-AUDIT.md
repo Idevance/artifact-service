@@ -3,7 +3,7 @@
 > **审计结论：CHANGES REQUIRED / NOT APPROVED FOR PRODUCTION ENABLEMENT**
 >
 > 审计对象：`luqizheng/smark-artifact-service`
-> 基线：`main@b0eaa65ff45bae840f7842a78b31fb28e86f5add`（含 WP-AS-07 / PR #19 与 WP-AS-11 / PR #21）
+> 基线：`main@b0eaa65ff45bae840f7842a78b31fb28e86f5add`（含 WP-AS-07 / PR #19、WP-AS-11 / PR #21 与 WP-AS-11.1 / PR #23）
 > 审计分支：`docs/wp-as-foundation-01-r2-current-main-audit`
 > 审计日期：2026-11-29
 > 范围：只读源码、Migration、部署、现有测试与实施报告审查；本报告不声称执行了生产环境验证、真实 LMMS 联调或本地全量测试。
