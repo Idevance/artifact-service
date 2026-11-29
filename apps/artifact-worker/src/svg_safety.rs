@@ -938,7 +938,7 @@ mod tests {
 
     #[test]
     fn xml_base_attribute_is_rejected() {
-        let svg = r#"<svg xml:base="https://evil.example/" xmlns:xml="http://www.w3.org/XML/1998/namespace"><use href="#local"/></svg>"#;
+        let svg = r##"<svg xml:base="https://evil.example/" xmlns:xml="http://www.w3.org/XML/1998/namespace"><use href="#local"/></svg>"##;
         assert!(inspect_svg(svg).codes().contains("S_SVG_NAMESPACE"));
     }
 
