@@ -95,6 +95,6 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 - **Worker 字体外网请求（已关闭 WP-AS-11.1 / PR #23）**：Worker 编译结果强制 `fonts=system`，API admission 与 Adapter 均拒绝 `font_mode=google`；e7 省略 `font_mode` 验证真实 CLI 默认路径不再触发 Google Fonts。ART-03B-03 的通用 OS/容器网络隔离仍未验收。
 - **生产状态**：DEV / CONTROLLED INTEGRATION ONLY；不批准真实生产流量，不批准在未满足 R2 门禁前打开 Worker 执行面。
 
-当前独立审计报告：[WP-AS-FOUNDATION-01-R2 当前主干审计](docs/architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md)。完整实施细节见 `docs/implementation/artifact-service/WP-AS-05-IMPLEMENTATION-REPORT.md`、`WP-AS-06-IMPLEMENTATION-REPORT.md` 与 `WP-AS-07-IMPLEMENTATION-REPORT.md`、`WP-AS-11-IMPLEMENTATION-REPORT.md`。
+当前独立审计报告：[WP-AS-FOUNDATION-01-R2 当前主干审计](docs/architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md)。完整实施细节见 `docs/implementation/artifact-service/WP-AS-05-IMPLEMENTATION-REPORT.md`、`WP-AS-06-IMPLEMENTATION-REPORT.md` 与 `WP-AS-07-IMPLEMENTATION-REPORT.md`、`WP-AS-11-IMPLEMENTATION-REPORT.md`、`WP-AS-11.1-IMPLEMENTATION-REPORT.md`。
 
 Mermaid 不属于本服务职责，由前端 Markdown 编辑器解析与预览。
