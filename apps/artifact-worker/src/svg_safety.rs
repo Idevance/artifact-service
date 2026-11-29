@@ -1014,7 +1014,7 @@ mod tests {
 
     #[test]
     fn escaped_url_in_presentation_attribute_is_rejected() {
-        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="u\\72l(https://evil.example/a.svg#paint)"/></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="u\72l(https://evil.example/a.svg#paint)"/></svg>"#;
         assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
     }
 
