@@ -9,6 +9,7 @@
 | 委托授权 | RS256/JWKS verifier 已实现；空 issuer 清单全拒 | AI-PM 真实 issuer、V11 撤销、G7 联调 |
 | Version 存储 | upload + 下载重算 SHA-256 + DB READY 提交已实现 | upload-intent、temporary/finalize、hash attestation、可靠孤儿回收 |
 | GenerationJob | AS-2 创建、WP-AS-07 全阶段 heartbeat、WP-AS-11 envelope 编译与真实 CLI e7 已实现/验证 | OS/容器隔离、DeathConfirmed、I/O 中断式取消、真实 issuer/V11/G7 联调 |
+| Worker 网络出口 | SeeCode 当前默认 Google Fonts；缺省 font_mode 可能触发外网字体请求 | PR #23：默认 system fonts、拒绝 google；通用网络隔离仍属 ART-03B-03 |
 | 输入安全 | envelope/options/provenance allowlist、60 个 CLI type slugs、Worker CLI schema validation、SVG 静态检查已实现 | API 入队前逐字段 JSON Schema、解析器/浏览器差分验证 |
 | 生产放行 | 未批准 | R2 P0/P1 门禁关闭前禁止生产开放 |
 
