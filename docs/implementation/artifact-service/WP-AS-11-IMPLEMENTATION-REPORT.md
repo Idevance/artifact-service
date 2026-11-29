@@ -1,7 +1,7 @@
 # WP-AS-11 — SeeCode 输入 envelope 编译与真实 CLI 验证
 
 > 状态：Merged to main（PR #21；merge commit `136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`）
-> 基线：main 包含 WP-AS-07（PR #19）后的当前代码
+> 实施分支基线：`5b6581c0b3622c9dac1cce44f3d89214ed810465`（WP-AS-07 / PR #19 merge commit）；PR #21 合并后的 main：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`
 > 目标：修复 R2 复核发现的真实 SeeCode CLI 输入契约不匹配，以及 diagram type allowlist 与 CLI 注册表不一致的问题。
 
 ## 1. 根因
@@ -50,6 +50,7 @@ Artifact Service 持久化的公开输入是：
 - 本 WP 不完成逐字段 JSON Schema 在 API 入队前的完整验证；当前 API 对 envelope/options/provenance 做 allowlist 与结构上限，SeeCode CLI 在 Worker 执行阶段执行 diagram spec 的逐字段 schema 校验。API 端逐字段 schema 双侧验证仍是后续工作。
 - 本 WP 不改变 SVG 静态扫描器；解析器级 SVG sanitizer 与浏览器差分验证仍未完成。
 - 不改变 File Service 两阶段对象生命周期、真实 issuer/V11/G7、Worker OS/容器隔离与 DeathConfirmed 门禁。
+- Worker 字体出口仍有独立安全边界：SeeCode 默认 Google Fonts；当 envelope 省略 `font_mode` 时，PR #21 合并后的代码可能在 SVG 导出阶段发起外网字体请求。该问题由 PR #23（WP-AS-11.1）跟进，未合并前 Worker 执行面不得视为离线安全。
 - 不批准生产执行面启用。
 
 ## 5. 验收结果
