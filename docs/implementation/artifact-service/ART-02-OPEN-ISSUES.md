@@ -1,6 +1,6 @@
 # ART-02 开放问题清单
 
-> **状态说明（WP-AS-FOUNDATION-01-R2 / 2026-11-29）：** 本清单原始问题已随 WP-AS-05 / WP-AS-06 有部分关闭或转化。当前权威状态以 [R2 当前主干审计](../../architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md) 为准。本文中旧 ART-02 问题编号保留用于追溯，不应按早期描述判断当前实现。
+> **状态说明（WP-AS-FOUNDATION-01-R2 + WP-AS-07 / 2026-11-29）：** 本清单原始问题已随 WP-AS-05 / WP-AS-06 有部分关闭或转化。当前权威状态以 [R2 当前主干审计](../../architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md) 为准。本文中旧 ART-02 问题编号保留用于追溯，不应按早期描述判断当前实现。
 
 ## 当前状态速览
 
