@@ -112,7 +112,11 @@ const FORBIDDEN_ELEMENTS: &[(&str, &str, &str)] = &[
         "S_SVG_ANIMATE",
         "产物不得包含 set/animate 元素（可改写属性）",
     ),
-    ("animatemotion", "S_SVG_ANIMATE", "产物不得包含 SVG 动画元素"),
+    (
+        "animatemotion",
+        "S_SVG_ANIMATE",
+        "产物不得包含 SVG 动画元素",
+    ),
     ("animatecolor", "S_SVG_ANIMATE", "产物不得包含 SVG 动画元素"),
     ("discard", "S_SVG_ANIMATE", "产物不得包含 SVG discard 元素"),
 ];
@@ -938,7 +942,8 @@ mod tests {
 
     #[test]
     fn relative_resource_reference_is_rejected() {
-        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><image href="images/pixel.png"/></svg>"#;
+        let svg =
+            r#"<svg xmlns="http://www.w3.org/2000/svg"><image href="images/pixel.png"/></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -1009,7 +1014,11 @@ mod tests {
     #[test]
     fn relative_url_in_presentation_attribute_is_rejected() {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(../external.svg#paint)"/></svg>"#;
-        assert!(inspect_svg(svg).codes().contains("S_SVG_EXTERNAL_REFERENCE"));
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
     }
 
     #[test]
@@ -1020,7 +1029,8 @@ mod tests {
 
     #[test]
     fn summary_lists_codes() {
-        let report = inspect_svg(r#"<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>"#);
+        let report =
+            inspect_svg(r#"<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>"#);
         let summary = report.summary();
         assert!(summary.contains("S_SVG_SCRIPT"));
     }
