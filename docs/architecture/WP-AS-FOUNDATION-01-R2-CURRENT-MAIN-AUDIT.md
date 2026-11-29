@@ -10,14 +10,14 @@
 
 ## 1. 执行摘要
 
-WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处于“Version API 全部 503 / GenerationJob 无执行器”的旧状态：
+WP-AS-05、WP-AS-06、WP-AS-07 与 WP-AS-11 已合并到当前主干。Artifact Service 已不再处于“Version API 全部 503 / GenerationJob 无执行器”的旧状态：
 
 - Version 路径已有 file-service 适配器：调用方先上传对象，再创建 pending Version；提交时下载对象并重算 SHA-256，再通过数据库事务写入 Output 并将 Version 转为 READY。
 - GenerationJob 创建路径已接入 AS-2 keyed-create；Worker 已有 SeeCode Adapter、执行轮询、SVG 安全检查、输出上传与 0006 单事务提交。
 - Worker 使用独立数据库 DSN/角色；业务表写入经受控 SECURITY DEFINER 函数；API 委托验证在无 issuer 配置时保持全拒。
 - CI 已包含 fmt、clippy/build/test（PostgreSQL 16）、release binary build、migration hash guard、Docker image build 与 Compose 配置检查。
 
-**但“核心链路代码已接通”不等于“生产可启用”。** 当前至少有四类生产门禁仍未满足：
+**但“核心链路代码已接通”不等于“生产可启用”。** 当前有五类生产门禁仍未满足：
 
 1. AI-PM / LMMS 真实签发、JWKS 信任、委托撤销（V11）与 G7 跨服务联调尚无本仓库可验证的端到端证据。
 2. File Service 仍采用“上传即正式”的近似协议；没有 upload-intent / finalize / hash attestation / 可靠孤儿清理的完整两阶段对象生命周期。
