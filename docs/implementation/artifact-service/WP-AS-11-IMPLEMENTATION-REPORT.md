@@ -1,7 +1,7 @@
 # WP-AS-11 — SeeCode 输入 envelope 编译与真实 CLI 验证
 
 > 状态：Merged to main（PR #21；merge commit `136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`）
-> 实施分支基线：`5b6581c0b3622c9dac1cce44f3d89214ed810465`（WP-AS-07 / PR #19 merge commit）；PR #21 合并后的 main：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`
+> 实施分支基线：`5b6581c0b3622c9dac1cce44f3d89214ed810465`（WP-AS-07 / PR #19 merge commit）；WP-AS-11 merge：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`；WP-AS-11.1 merge 后 main：`b0eaa65ff45bae840f7842a78b31fb28e86f5add`
 > 目标：修复 R2 复核发现的真实 SeeCode CLI 输入契约不匹配，以及 diagram type allowlist 与 CLI 注册表不一致的问题。
 
 ## 1. 根因
@@ -31,17 +31,17 @@ Artifact Service 持久化的公开输入是：
 ## 2. 本次修复
 
 - 新增 `compile_input_envelope()`：只提取 `diagram` 作为 CLI 根级 spec；
-- 将 envelope `options.theme` 映射到 SeeCode `skin`，`options.font_mode` 映射到 `fonts`；
+- 将 envelope `options.theme` 映射到 SeeCode `skin`；Worker 统一强制 `fonts=system`，不接受 Google Fonts；
 - `schema` / `schema_version` / `provenance` 不传给 CLI；provenance 仅允许 `source_system`、`source_schema`、`correlation_id`，且只接受有界非空字符串；
-- options 只允许 `theme` 与 `font_mode`，未知选项 fail-closed；
+- options 只允许 `theme` 与 `font_mode=system`，未知选项及 `font_mode=google` 均 fail-closed；
 - `DIAGRAM_TYPES` 改为 vendored CLI 的 45 个 TYPES + 15 个 ALIASES（共 60 个），不再把 schema 文件名误作 type slug；
 - API 的 `validate_job_input_envelope` 同步校验 render options / provenance，避免明显非法 envelope 入队；
 - CI 安装 Node 20，并新增真实 CLI 测试，不再只依赖 FakeRenderer。
 
 ## 3. 回归测试
 
-- Unit：envelope 转换后根级 `type`、`title`、`nodes`、`edges` 正确；theme/font_mode 映射正确；schema/provenance/options wrapper 不进入 CLI spec。
-- Unit：未知 options、错误 schema/version、未知 type、非法 provenance 均拒绝。
+- Unit：envelope 转换后根级 `type`、`title`、`nodes`、`edges` 正确；theme 映射正确、fonts 固定为 system；schema/provenance/options wrapper 不进入 CLI spec。
+- Unit：未知 options、错误 schema/version、未知 type、非法 provenance、显式 Google Fonts 模式均拒绝；请求级 options 也拒绝 `font_mode=google`。
 - Registry：60 个 type slug 必须存在于 vendored `types.mjs`；拒绝 `common`、`graph` 这种 schema 名称。
 - E2E（新增 e7）：在 CI Node 20 环境实际执行 vendored SeeCode `render → export SVG`，使用公开 envelope，断言真实 SVG 与 title 输出，并确认通过 `svg_safety::inspect_svg`。
 
@@ -50,7 +50,7 @@ Artifact Service 持久化的公开输入是：
 - 本 WP 不完成逐字段 JSON Schema 在 API 入队前的完整验证；当前 API 对 envelope/options/provenance 做 allowlist 与结构上限，SeeCode CLI 在 Worker 执行阶段执行 diagram spec 的逐字段 schema 校验。API 端逐字段 schema 双侧验证仍是后续工作。
 - 本 WP 不改变 SVG 静态扫描器；解析器级 SVG sanitizer 与浏览器差分验证仍未完成。
 - 不改变 File Service 两阶段对象生命周期、真实 issuer/V11/G7、Worker OS/容器隔离与 DeathConfirmed 门禁。
-- Worker 字体出口仍有独立安全边界：SeeCode 默认 Google Fonts；当 envelope 省略 `font_mode` 时，PR #21 合并后的代码可能在 SVG 导出阶段发起外网字体请求。该问题由 PR #23（WP-AS-11.1）跟进，未合并前 Worker 执行面不得视为离线安全。
+- WP-AS-11.1 / PR #23 已关闭 SeeCode Google Fonts 外网请求路径：Worker 默认 `fonts=system`，API admission 与 Adapter 拒绝 `font_mode=google`，e7 省略 `font_mode` 并通过。Merge commit `b0eaa65ff45bae840f7842a78b31fb28e86f5add`，CI run `46226249096` 全绿。ART-03B-03 通用 OS/容器网络隔离仍未验收。
 - 不批准生产执行面启用。
 
 ## 5. 验收结果
