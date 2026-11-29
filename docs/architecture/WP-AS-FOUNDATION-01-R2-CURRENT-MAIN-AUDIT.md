@@ -204,12 +204,11 @@ R2 交付应同步修正文档状态：
 
 ## 7. 后续工作包顺序
 
-1. **WP-AS-07（P1）**：Worker Attempt Supervisor 全生命周期化，修复 render 后 heartbeat 中止；补 cancel/deadline/stale I/O 中断测试。
-2. **WP-AS-08（P0）**：与 LMMS 协同完成 File Service 两阶段对象生命周期与孤儿回收协议。
-3. **WP-AS-09（P0）**：与 AI-PM / LMMS 联合完成 issuer、V11 撤销与 G7 联调。
-4. **WP-AS-10（P1）**：ART-03B-03 Linux runtime feasibility spike 与独立设计复审。
+1. **WP-AS-08（P0）**：与 LMMS 协同完成 File Service 两阶段对象生命周期与孤儿回收协议。
+2. **WP-AS-09（P0）**：与 AI-PM / LMMS 联合完成 issuer、V11 撤销与 G7 联调。
+3. **WP-AS-10（P1）**：ART-03B-03 Linux runtime feasibility spike 与独立设计复审。
+4. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
 5. **WP-AS-13（P1）**：SVG sanitizer 解析器/浏览器差分验证与输入 JSON Schema 冻结（原 R2 计划 WP-AS-11；WP-AS-11 已用于 envelope/真实 CLI）。
-6. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
 
 依赖关系：WP-AS-10 与 WP-AS-13 可并行；WP-AS-08 需要 LMMS 侧协作；WP-AS-09 需要 AI-PM 与 LMMS 协作。WP-AS-08/09/10 是生产放行前置，不能由文档完成替代。
 
