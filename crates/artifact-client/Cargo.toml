@@ -1,6 +1,6 @@
 [package]
 name = "artifact-client"
-description = "Independent Rust SDK for Artifact Service (no AI-PM internal dependencies)"
+description = "Independent Rust SDK for Cognivance Artifact Service (no platform-internal dependencies)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

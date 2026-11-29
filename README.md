@@ -1,10 +1,16 @@
-# smark-artifact-service
+# cognivance-artifact-service
 
-SMARK **Artifact Service** —— AI-PM 的独立产物基础设施：Artifact / 不可变 Version /
+> **Cognivance Artifact Service** —— 工程制品、可视化及 Artifact 服务。
+> *Intelligence that moves ideas forward. —— 让智能推动构想走向实现。*
+>
+> Cognivance 生态：主平台 **Cognivance**（`luqizheng/ai-pm`）· 执行管理 **cognivance-sem**（`luqizheng/smark-sem`）·
+> 制品服务 **cognivance-artifact-service**（本仓库；GitHub 仓库名暂为 `luqizheng/smark-artifact-service`，2026-11-29 项目更名）。
+
+Cognivance **Artifact Service** —— Cognivance 生态的独立制品基础设施：Artifact / 不可变 Version /
 外部引用 / Generation Job 的元数据管理与版本化 API。
 文件正文由平台 file-service / RustFS 管理，本服务不持有长期对象存储凭据。
 
-架构基线（AI-PM 仓库 `docs/architecture/smark-pm-architecture-decisions/`）：
+架构基线（主平台仓库 `luqizheng/ai-pm` 的 `docs/architecture/smark-pm-architecture-decisions/`）：
 
 - `ADR-ART-001`：独立服务、PostgreSQL 元数据 + 对象存储正文、不可变版本
 - `ART-01`：V1 API / 数据模型 / 授权委托 / 错误码契约
@@ -20,9 +26,9 @@ crates/artifact-domain       领域模型与不变量（纯规则，无 IO）
 crates/artifact-application  端口（ports）与应用服务
 crates/artifact-infrastructure  PostgreSQL 仓储、fail-closed 验证器、LMMS File Service 适配器
 crates/artifact-contract     API DTO 与统一错误信封（与 openapi/openapi.yaml 契约测试对齐）
-crates/artifact-client       独立 Rust SDK（AI-PM 消费者使用，零 AI-PM 内部依赖）
+crates/artifact-client       独立 Rust SDK（Cognivance 平台消费者使用，零平台内部依赖）
 openapi/openapi.yaml         OpenAPI 3.1 —— 唯一 API 描述来源
-migrations/                  服务自有迁移（独立于 AI-PM）
+migrations/                  服务自有迁移（独立于 Cognivance 主平台）
 migrations.sha256            已发布迁移的内容哈希；CI 与测试据此拒绝修改历史迁移
 tests/                       集成 / 契约 / 边界 / 不变量 / 角色分离测试
 deploy/                      Compose 样例 + 数据库角色分离脚本
@@ -90,7 +96,7 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 - **GenerationJob（真实 CLI 链路已验证）**：AS-2 keyed create 接入请求；WP-AS-11 将 `smark.seecode.input` envelope 编译为 CLI 根级 spec，并映射 `theme → skin` / `font_mode → fonts`；60 个 `TYPES + ALIASES` 与 vendored CLI 注册表对齐。CI e7 实际执行 SeeCode `render → export SVG` 并通过 SVG safety gate；WP-AS-13 / PR #24 又加入 namespace-aware XML/CSS 静态检查与 `svg-allowlist-2`；Worker 随后完成上传、SHA-256 重算与 Migration 0006 单事务提交 Output / READY Version / Job / Attempt / audit。
 - **输入契约**：API 已 allowlist envelope/options/provenance；SeeCode CLI 在 Worker 执行阶段执行 diagram 逐字段 schema 校验。API 入队前完整 JSON Schema 验证仍未完成。
 - **Worker 默认姿态**：执行面五项配置全缺时为 coordination-only，不申报生成器能力、不领取 Job；配置部分缺失会启动失败。执行面启用不代表已获生产批准。
-- **授权**：委托验证器使用 RS256/JWKS，固定 audience=`artifact-service`；issuer 清单为空时业务 API 全拒（default-deny）。AI-PM 真实签发、V11 撤销闭环及 G7 三服务联调尚未完成。
+- **授权**：委托验证器使用 RS256/JWKS，固定 audience=`artifact-service`；issuer 清单为空时业务 API 全拒（default-deny）。主平台真实签发（委托 issuer 标识暂仍为 `ai-pm`）、V11 撤销闭环及 G7 三服务联调尚未完成。
 - **Worker 安全边界**：当前有渲染子进程超时强杀、环境变量白名单和 parser-aware SVG XML/CSS 静态检查（policy v2）；Chromium/Firefox/WebKit 浏览器差分验证仍未完成；ART-03B-03 容器/OS 硬隔离与可证明死亡确认仍未验收。WP-AS-07 已将 heartbeat 延长至 render、upload、inspect、finalize 与 commit 全阶段；对象存储 I/O 期间取消仍需等待当前请求返回，完整可中断取消依赖 LMMS 幂等临时对象协议。
 - **Worker 字体外网请求（已关闭 WP-AS-11.1 / PR #23）**：Worker 编译结果强制 `fonts=system`，API admission 与 Adapter 均拒绝 `font_mode=google`；e7 省略 `font_mode` 验证真实 CLI 默认路径不再触发 Google Fonts。ART-03B-03 的通用 OS/容器网络隔离仍未验收。
 - **生产状态**：DEV / CONTROLLED INTEGRATION ONLY；不批准真实生产流量，不批准在未满足 R2 门禁前打开 Worker 执行面。

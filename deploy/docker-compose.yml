@@ -13,7 +13,10 @@
 # 角色分离：postgres 容器以 artifact_migrator（迁移/DDL 角色）初始化；
 # api 以 artifact_app（运行角色，仅 DML）连接。
 
-name: smark-artifact-service
+# 项目更名（2026-11-29，Cognivance 生态）：compose 项目名同步改为 cognivance-artifact-service。
+# 注意：旧项目名 smark-artifact-service 下的容器/卷不会自动迁移；如需保留本地 pgdata，
+# 用 `docker compose -p smark-artifact-service ...` 处理旧资源，或直接重建。
+name: cognivance-artifact-service
 
 services:
   postgres:

@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: SMARK Artifact Service API
+  title: Cognivance Artifact Service API
   version: 1.0.0-art03b
   description: |
-    独立 Artifact Service 的 V1 API（契约基线 = AI-PM ART-01 V1.0）。
+    独立 Artifact Service 的 V1 API（契约基线 = Cognivance 主平台 ART-01 V1.0）。
 
     ART-02 实施状态（与 docs/implementation/artifact-service/ART-02-API-STATUS.md 一致）：
     - `已实现`：health、ready、generators、Artifact 元数据 CRUD、References、
