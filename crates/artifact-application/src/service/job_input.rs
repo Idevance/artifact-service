@@ -192,7 +192,10 @@ pub fn validate_job_input_envelope(
             .as_object()
             .ok_or_else(|| err("INVALID_ENVELOPE", "input.provenance"))?;
         for (key, value) in provenance {
-            if !matches!(key.as_str(), "source_system" | "source_schema" | "correlation_id") {
+            if !matches!(
+                key.as_str(),
+                "source_system" | "source_schema" | "correlation_id"
+            ) {
                 return Err(err("UNKNOWN_FIELD", "input.provenance"));
             }
             match value.as_str() {
