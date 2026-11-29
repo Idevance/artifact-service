@@ -1,6 +1,6 @@
 # ART-02 开放问题清单
 
-> **状态说明（WP-AS-FOUNDATION-01-R2 + WP-AS-07 + WP-AS-11 + WP-AS-11.1 / 2026-11-29）：** 本清单原始问题已随 WP-AS-05 / WP-AS-06 有部分关闭或转化。当前权威状态以 [R2 当前主干审计](../../architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md) 为准。本文中旧 ART-02 问题编号保留用于追溯，不应按早期描述判断当前实现。
+> **状态说明（WP-AS-FOUNDATION-01-R2 + WP-AS-07 + WP-AS-11 + WP-AS-11.1 + WP-AS-13 / 2026-11-29）：** 本清单原始问题已随 WP-AS-05 / WP-AS-06 有部分关闭或转化。当前权威状态以 [R2 当前主干审计](../../architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md) 为准。本文中旧 ART-02 问题编号保留用于追溯，不应按早期描述判断当前实现。
 
 ## 当前状态速览
 
@@ -8,9 +8,9 @@
 |---|---|---|
 | 委托授权 | RS256/JWKS verifier 已实现；空 issuer 清单全拒 | AI-PM 真实 issuer、V11 撤销、G7 联调 |
 | Version 存储 | upload + 下载重算 SHA-256 + DB READY 提交已实现 | upload-intent、temporary/finalize、hash attestation、可靠孤儿回收 |
-| GenerationJob | AS-2 创建、WP-AS-07 全阶段 heartbeat、WP-AS-11 envelope 编译/e7、WP-AS-11.1 离线字体默认值已实现/验证 | OS/容器隔离、DeathConfirmed、I/O 中断式取消、真实 issuer/V11/G7 联调 |
+| GenerationJob | AS-2 创建、WP-AS-07 全阶段 heartbeat、WP-AS-11 envelope 编译/e7、WP-AS-11.1 离线字体默认值、WP-AS-13 parser-aware SVG XML/CSS 静态检查已实现/验证 | OS/容器隔离、DeathConfirmed、I/O 中断式取消、真实 issuer/V11/G7 联调 |
 | Worker 网络出口 | SeeCode Google Fonts 特定请求路径已由 WP-AS-11.1 / PR #23 fail-closed（默认 system、拒绝 google） | ART-03B-03 通用 OS/容器网络隔离仍未验收 |
-| 输入安全 | envelope/options/provenance allowlist、60 个 CLI type slugs、Worker CLI schema validation、SVG 静态检查已实现 | API 入队前逐字段 JSON Schema、解析器/浏览器差分验证 |
+| 输入安全 | envelope/options/provenance allowlist、60 个 CLI type slugs、Worker CLI schema validation、WP-AS-13 `svg-allowlist-2` parser-aware XML/CSS 静态检查已实现 | API 入队前逐字段 JSON Schema、Chromium/Firefox/WebKit 浏览器差分验证 |
 | 生产放行 | 未批准 | R2 P0/P1 门禁关闭前禁止生产开放 |
 
 
@@ -37,7 +37,7 @@
 
 | # | 项 | 归属 |
 |---|---|---|
-| 8 | SeeCode Adapter 与基础 Worker 执行链路 | **WP-AS-06 + WP-AS-11 已实现/验证**（envelope 编译、TYPES/ALIASES、真实 CLI render/export e7、SVG 静态检查、输出提交）；不是生产隔离验收 | 后续 ART-03B-03 runtime isolation 与安全差分验证 |
+| 8 | SeeCode Adapter 与基础 Worker 执行链路 | **WP-AS-06 + WP-AS-11 + WP-AS-13 已实现/验证**（envelope 编译、TYPES/ALIASES、真实 CLI render/export e7、parser-aware SVG XML/CSS 静态检查、输出提交）；浏览器差分和生产隔离仍未验收 | 后续 ART-03B-03 runtime isolation 与安全差分验证 |
 | 9 | GenerationJob Attempt/Lease、受控 Worker DB 权限、输入快照清理、基础执行循环与全阶段 heartbeat | **已实现并测试**（迁移 0002/0003/0006；WP-AS-06/07）。仍缺 ART-03B-03 容器隔离与 DeathConfirmed；对象存储 I/O 期间取消受当前请求超时约束 |
 | 10 | Mermaid Adapter | **已取消**：由前端 Markdown 编辑器负责解析与预览；Artifact Service 不提供专用能力。0001 中的 Mermaid seed 已由迁移 0002 删除。 |
 | 11 | `/metrics`（网络受限）+ Job 队列深度等指标 | 可观测性批次 |
