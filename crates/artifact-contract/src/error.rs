@@ -1,7 +1,11 @@
 //! 统一错误信封（ART-01 §4.1 / §8.1）：
 //! `{ "error": { "code", "message", "request_id", "retryable", "details" } }`
+//!
+//! 本 crate 只描述线上契约（DTO + 信封），不依赖服务内部类型：领域错误 →
+//! 信封的映射在 HTTP 层（`artifact-api::error::domain_envelope`）。这样
+//! `artifact-contract` 与消费它的 `cognivance-artifact-client` SDK 可以按版本发布给
+//! AI-PM，而不把 `artifact-domain` 带给调用方。
 
-use artifact_domain::DomainError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -41,26 +45,6 @@ impl ErrorEnvelope {
 
     pub fn unauthenticated(message: impl Into<String>, request_id: Option<String>) -> Self {
         Self::new("UNAUTHENTICATED", message, request_id, false, Value::Null)
-    }
-
-    pub fn from_domain(err: &DomainError, request_id: Option<String>) -> Self {
-        let details = match err {
-            DomainError::ScopeDenied(_)
-            | DomainError::InvalidRequest(_)
-            | DomainError::VersionConflict(_) => {
-                let mut m = Map::new();
-                m.insert("reason".to_string(), Value::String(err.to_string()));
-                Value::Object(m)
-            }
-            _ => Value::Null,
-        };
-        Self::new(
-            err.code(),
-            err.to_string(),
-            request_id,
-            err.retryable(),
-            details,
-        )
     }
 
     /// ART-01 §8.1 稳定错误码对应的 HTTP 状态。
@@ -106,27 +90,5 @@ fn empty_object_if_null(v: Value) -> Value {
         Value::Object(Map::new())
     } else {
         v
-    }
-}
-
-/// API 层错误类型：认证失败（无有效委托）或领域错误。
-#[derive(Debug, Clone)]
-pub enum ApiError {
-    Unauthenticated(String),
-    Domain(DomainError),
-}
-
-impl ApiError {
-    pub fn envelope(&self, request_id: Option<String>) -> ErrorEnvelope {
-        match self {
-            ApiError::Unauthenticated(msg) => ErrorEnvelope::unauthenticated(msg, request_id),
-            ApiError::Domain(err) => ErrorEnvelope::from_domain(err, request_id),
-        }
-    }
-}
-
-impl From<DomainError> for ApiError {
-    fn from(err: DomainError) -> Self {
-        ApiError::Domain(err)
     }
 }

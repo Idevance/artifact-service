@@ -1,16 +1,36 @@
 [package]
 name = "cognivance-artifact-client"
-description = "Independent Rust SDK for Cognivance Artifact Service (no platform-internal dependencies)"
-version.workspace = true
+description = "Cognivance Artifact Service Rust SDK: typed API client and platform delegation signer (no platform-internal dependencies)"
+# SDK 独立于服务版本演进（ART-01 §10.1：独立 crate/version）。
+version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+# 可发布到私有 registry；显式列出 registry 名是为了杜绝误发到 crates.io。
+publish = ["kellnr"]
 
 [dependencies]
 artifact-contract = { workspace = true }
-reqwest = { workspace = true }
+async-trait = "0.1"
+base64 = { workspace = true }
+chrono = { workspace = true }
+jsonwebtoken = { workspace = true }
+# 不继承 workspace 依赖：SDK 的 TLS 后端必须由调用方选择（ai-pm 用 native-tls，
+# 不接受 rustls/aws-lc 构建链），见 [features]。
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rsa = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-uuid = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
+tokio = { version = "1", features = ["time"] }
+uuid = { workspace = true }
+
+[features]
+default = ["tls-rustls"]
+tls-native = ["reqwest/native-tls"]
+tls-rustls = ["reqwest/rustls-tls"]
+
+[dev-dependencies]
+rand = { workspace = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

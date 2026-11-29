@@ -668,6 +668,9 @@ components:
                 - GENERATOR_UNAVAILABLE
                 - GENERATION_TIMEOUT
                 - INTERNAL_ERROR
+                # 委托验证器 / 撤销查询不可用（WP 契约 v0.2 §4.2 / §5.3）：失败关闭、可重试。
+                - DELEGATION_VERIFIER_UNAVAILABLE
+                - REVOCATION_UNAVAILABLE
             message: { type: string }
             request_id: { type: [string, "null"] }
             retryable: { type: boolean }

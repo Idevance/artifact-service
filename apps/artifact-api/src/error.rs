@@ -22,7 +22,7 @@ impl ApiError {
     pub fn envelope(&self, request_id: Option<String>) -> ErrorEnvelope {
         match self {
             ApiError::Unauthenticated(msg) => ErrorEnvelope::unauthenticated(msg, request_id),
-            ApiError::Domain(err) => ErrorEnvelope::from_domain(err, request_id),
+            ApiError::Domain(err) => domain_envelope(err, request_id),
             ApiError::Envelope(envelope) => {
                 let mut envelope = envelope.clone();
                 if envelope.error.request_id.is_none() {
@@ -38,6 +38,26 @@ impl From<DomainError> for ApiError {
     fn from(err: DomainError) -> Self {
         ApiError::Domain(err)
     }
+}
+
+/// 领域错误 → 稳定错误信封（ART-01 §8.1）。`ScopeDenied` / `InvalidRequest` /
+/// `VersionConflict` / `StorageUnavailable` 附带结构化 `details.reason`（OpenAPI 对
+/// 版本会话的 503 记载“阻断原因见 details”），其余 `details` 为空对象。
+pub fn domain_envelope(err: &DomainError, request_id: Option<String>) -> ErrorEnvelope {
+    let details = match err {
+        DomainError::ScopeDenied(_)
+        | DomainError::InvalidRequest(_)
+        | DomainError::VersionConflict(_)
+        | DomainError::StorageUnavailable(_) => serde_json::json!({ "reason": err.to_string() }),
+        _ => serde_json::Value::Null,
+    };
+    ErrorEnvelope::new(
+        err.code(),
+        err.to_string(),
+        request_id,
+        err.retryable(),
+        details,
+    )
 }
 
 /// 每请求标识（透传 `X-Request-Id` 或生成）。

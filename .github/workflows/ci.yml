@@ -108,3 +108,5 @@ jobs:
             docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.worker.yml config -q
       - name: grant script parses
         run: bash -n deploy/dev-grants.sh
+      - name: release script parses
+        run: bash -n scripts/release.sh
