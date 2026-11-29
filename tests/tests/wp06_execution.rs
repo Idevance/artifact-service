@@ -274,7 +274,7 @@ async fn e1_full_chain_commit(pool: sqlx::PgPool) {
             .await
             .unwrap();
     assert_eq!(state, "ready");
-    assert_eq!(manifest["sanitizer_policy_version"], "svg-allowlist-1");
+    assert_eq!(manifest["sanitizer_policy_version"], "svg-allowlist-2");
     assert_eq!(manifest["sha256"].as_str().unwrap().len(), 64);
     assert!(manifest["size_bytes"].as_i64().unwrap() > 0);
 
@@ -421,8 +421,9 @@ async fn e7_real_seecode_cli_renders_public_input_envelope() {
     let safety = artifact_worker::svg_safety::inspect_svg(&svg);
     assert!(
         safety.is_clean(),
-        "real SeeCode SVG failed sanitizer: {}",
-        safety.summary()
+        "real SeeCode SVG failed sanitizer: {}; violations={:?}",
+        safety.summary(),
+        safety.violations
     );
 }
 
