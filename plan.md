@@ -40,8 +40,12 @@
    要么过于通用。建议改成 `smark-artifact-client` / `smark-artifact-contract`，同时保留
    `[lib] name`，调用方的 `use artifact_client::…` 不变。
    （2026-11-29 更新：client 已随更名 PR #27 定为 `cognivance-artifact-client`，未保留
-   `[lib] name`，调用方写 `use cognivance_artifact_client::…`；`artifact-contract` 未在
-   此次更名中改动。）
+   `[lib] name`，调用方写 `use cognivance_artifact_client::…`。`artifact-contract` 裁决
+   **不改名**：两个 crate 已以旧名发布到 kellnr（`artifact-client@0.1.0` /
+   `artifact-contract@0.1.0`，不可删除），已发布的 client 与调用方锁文件都依赖
+   `artifact-contract`，而调用方不直接引用它——再改名只会在 kellnr 上多留一个孤儿。
+   另：`cognivance-artifact-client` 尚未发布到 kellnr，调用方目前依赖的是旧名
+   `artifact-client@0.1.0`，见 1.5 #5。）
    **这件事必须在第一次发布到 kellnr 之前定下来**：kellnr 上的 crate 名与版本发布后
    不可删除，内网调用方一旦依赖了旧名字就只能再发一个新名字。
 2. **`publish` 字段**改为 `publish = ["kellnr", "crates-io"]`：两个目标都放行，其他
@@ -74,8 +78,9 @@
 |---|---|---|
 | 1 | 公网镜像仓库用 GHCR 还是 Docker Hub | GHCR：零额外凭证，且 `release.yml` 已在用；只有下游明确需要 Docker Hub 才换 |
 | 2 | 现有 `release.yml` 是停用、还是并入新 workflow | 并入：新 workflow 就是它的加严版（Environment 闸门、固定标签、加 crates） |
-| 3 | crate 公开名 | 见 1.3 #1；在首次 kellnr 发布前决定 |
+| 3 | crate 公开名 | 内网已定：`cognivance-artifact-client` / `artifact-contract`（见 1.3 #1）；`artifact-contract` 在 crates.io 是否可用，动工时再核 |
 | 4 | 是否公开仓库本身 | SDK 文档链接与 JWKS 等内部地址目前写在公开文档里，需要先确认可公开的范围 |
+| 5 | SDK 新名与已发布旧名的衔接 | 待裁决：kellnr 与调用方仍在 `artifact-client@0.1.0`。迁移调用方并发 `cognivance-artifact-client`（旧名成为孤儿），或把 SDK 改回 `artifact-client`（放弃该 crate 的品牌统一） |
 
 ### 1.6 验收标准
 
