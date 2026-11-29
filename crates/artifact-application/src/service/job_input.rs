@@ -169,6 +169,39 @@ pub fn validate_job_input_envelope(
         Some(Value::String(kind)) if !kind.trim().is_empty() => {}
         _ => return Err(err("INVALID_ENVELOPE", "input.diagram.type")),
     }
+
+    // Envelope-level render options are deliberately small and map to SeeCode's
+    // common schema (theme -> skin, font_mode -> fonts) in the Worker adapter.
+    if let Some(render_options) = root.get("options") {
+        let render_options = render_options
+            .as_object()
+            .ok_or_else(|| err("INVALID_ENVELOPE", "input.options"))?;
+        for (key, value) in render_options {
+            match key.as_str() {
+                "theme" if matches!(value.as_str(), Some("light" | "dark" | "terminal")) => {}
+                "font_mode" if matches!(value.as_str(), Some("system" | "google")) => {}
+                "theme" => return Err(err("INVALID_ENVELOPE", "input.options.theme")),
+                "font_mode" => return Err(err("INVALID_ENVELOPE", "input.options.font_mode")),
+                _ => return Err(err("UNKNOWN_FIELD", "input.options")),
+            }
+        }
+    }
+
+    if let Some(provenance) = root.get("provenance") {
+        let provenance = provenance
+            .as_object()
+            .ok_or_else(|| err("INVALID_ENVELOPE", "input.provenance"))?;
+        for (key, value) in provenance {
+            if !matches!(key.as_str(), "source_system" | "source_schema" | "correlation_id") {
+                return Err(err("UNKNOWN_FIELD", "input.provenance"));
+            }
+            match value.as_str() {
+                Some(text) if !text.trim().is_empty() && text.chars().count() <= 128 => {}
+                _ => return Err(err("INVALID_ENVELOPE", format!("input.provenance.{key}"))),
+            }
+        }
+    }
+
     check_array_cap(diagram, "nodes", MAX_NODES, "TOO_MANY_NODES")?;
     check_array_cap(diagram, "edges", MAX_EDGES, "TOO_MANY_EDGES")?;
 
@@ -479,6 +512,29 @@ mod tests {
         let mut unknown = envelope(json!([]), json!([]));
         unknown["token-ABCDEF-secret-value"] = json!(1);
         assert_eq!(rejected(&unknown).field, "input");
+    }
+
+    #[test]
+    fn envelope_render_options_and_provenance_are_allowlisted() {
+        let mut input = envelope(json!([]), json!([]));
+        input["options"] = json!({"theme": "dark", "font_mode": "system"});
+        input["provenance"] = json!({
+            "source_system": "ai-pm",
+            "source_schema": "aipm.vizspec/1",
+            "correlation_id": "req-123"
+        });
+        validate(&input).expect("documented render options and provenance are accepted");
+
+        input["options"]["arbitrary_cli_flag"] = json!("--unsafe");
+        assert_eq!(rejected(&input).field, "input.options");
+
+        let mut bad_theme = envelope(json!([]), json!([]));
+        bad_theme["options"] = json!({"theme": "auto"});
+        assert_eq!(rejected(&bad_theme).field, "input.options.theme");
+
+        let mut bad_provenance = envelope(json!([]), json!([]));
+        bad_provenance["provenance"] = json!({"secret": "must-not-pass"});
+        assert_eq!(rejected(&bad_provenance).field, "input.provenance");
     }
 
     #[test]
