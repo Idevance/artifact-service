@@ -1,0 +1,11 @@
+{
+  "name": "artifact-service-svg-browser-diff",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node svg-browser-diff.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}
