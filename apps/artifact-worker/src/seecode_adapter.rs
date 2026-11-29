@@ -520,7 +520,10 @@ mod tests {
             let present = source.contains(&format!("{slug}:"))
                 || source.contains(&format!("'{slug}':"))
                 || source.contains(&format!("\"{slug}\":"));
-            assert!(present, "DIAGRAM_TYPES entry '{slug}' is absent from types.mjs");
+            assert!(
+                present,
+                "DIAGRAM_TYPES entry '{slug}' is absent from types.mjs"
+            );
         }
         assert!(!DIAGRAM_TYPES.contains(&"common"));
         assert!(!DIAGRAM_TYPES.contains(&"graph"));
