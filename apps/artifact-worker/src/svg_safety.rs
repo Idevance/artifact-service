@@ -112,6 +112,9 @@ const FORBIDDEN_ELEMENTS: &[(&str, &str, &str)] = &[
         "S_SVG_ANIMATE",
         "产物不得包含 set/animate 元素（可改写属性）",
     ),
+    ("animatemotion", "S_SVG_ANIMATE", "产物不得包含 SVG 动画元素"),
+    ("animatecolor", "S_SVG_ANIMATE", "产物不得包含 SVG 动画元素"),
+    ("discard", "S_SVG_ANIMATE", "产物不得包含 SVG discard 元素"),
 ];
 
 /// 引用型元素：`use` / `image` 的**引用目标**决定是否安全。
@@ -127,12 +130,23 @@ const EXTERNAL_SCHEMES: &[&str] = &["http://", "https://", "ftp://", "ws://", "w
 /// 检查 SVG 产物是否可安全地以静态形式呈现。
 pub fn inspect_svg(svg: &str) -> SvgSafetyReport {
     let mut report = SvgSafetyReport::default();
+    if svg.len() > MAX_SVG_BYTES {
+        push_unique(
+            &mut report,
+            "S_SVG_SIZE_LIMIT",
+            "document",
+            "SVG 超过静态检查字节上限".to_string(),
+        );
+        return report;
+    }
 
     check_doctype(svg, &mut report);
+    if !check_xml_semantics(svg, &mut report) {
+        return report;
+    }
+    // XML parsing has already bounded the node count; legacy checks are bounded too.
     check_tags(svg, &mut report);
     check_style_blocks(svg, &mut report);
-    check_xml_semantics(svg, &mut report);
-
     report
 }
 
@@ -140,6 +154,7 @@ const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 const MAX_XML_NODES: u32 = 100_000;
+const MAX_SVG_BYTES: usize = 16 * 1024 * 1024;
 const CSS_URL_ATTRIBUTES: &[&str] = &[
     "fill",
     "stroke",
@@ -158,7 +173,7 @@ const CSS_URL_ATTRIBUTES: &[&str] = &[
 ///
 /// 旧扫描器保留为快速的历史规则集；本函数补齐其无法正确处理的 XML namespace、
 /// entity expansion、processing instruction、相对 URL 与 CSS escape/comment。
-fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
+fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) -> bool {
     let document = match roxmltree::Document::parse_with_options(
         svg,
         roxmltree::ParsingOptions {
@@ -175,14 +190,14 @@ fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
                 "document",
                 "SVG 必须是格式正确且不含 DTD 的 XML 文档".to_string(),
             );
-            return;
+            return false;
         }
     };
 
     let root = document.root_element();
     let root_name = root.tag_name();
     let root_namespace = root_name.namespace();
-    if root_name.name() != "svg" || root_namespace.is_some_and(|namespace| namespace != SVG_NS) {
+    if root_name.name() != "svg" || root_namespace != Some(SVG_NS) {
         push_unique(
             report,
             "S_SVG_ROOT_INVALID",
@@ -294,6 +309,7 @@ fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
             check_css_semantics(&css, format!("style[{style_index}]"), report);
         }
     }
+    true
 }
 
 fn is_safe_fragment(value: &str) -> bool {
@@ -790,20 +806,20 @@ mod tests {
 
     #[test]
     fn script_element_is_rejected() {
-        let svg = r#"<svg><script>alert(1)</script><text>x</text></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><text>x</text></svg>"#;
         let report = inspect_svg(svg);
         assert!(report.codes().contains("S_SVG_SCRIPT"));
     }
 
     #[test]
     fn foreign_object_is_rejected() {
-        let svg = r#"<svg><foreignObject><body>x</body></foreignObject></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><body>x</body></foreignObject></svg>"#;
         assert!(inspect_svg(svg).codes().contains("S_SVG_FOREIGN_OBJECT"));
     }
 
     #[test]
     fn event_attribute_in_tag_is_rejected() {
-        let svg = r#"<svg><g onclick="alert(1)"><text>x</text></g></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><g onclick="alert(1)"><text>x</text></g></svg>"#;
         assert!(inspect_svg(svg).codes().contains("S_SVG_EVENT_ATTRIBUTE"));
     }
 
@@ -811,7 +827,7 @@ mod tests {
     fn escaped_event_text_is_not_a_violation() {
         // 实测事实：转义后的注入串出现在**文本内容**里，字面含 `onerror=`
         // 但浏览器不会把它当事件处理器——不得误报。
-        let svg = r#"<svg><text>&lt;img src=x onerror=alert(1)&gt;</text></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><text>&lt;img src=x onerror=alert(1)&gt;</text></svg>"#;
         let report = inspect_svg(svg);
         assert!(
             !report.codes().contains("S_SVG_EVENT_ATTRIBUTE"),
@@ -823,13 +839,13 @@ mod tests {
 
     #[test]
     fn escaped_script_text_is_not_a_violation() {
-        let svg = r#"<svg><text>&lt;script&gt;alert(1)&lt;/script&gt;</text></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><text>&lt;script&gt;alert(1)&lt;/script&gt;</text></svg>"#;
         assert!(inspect_svg(svg).is_clean());
     }
 
     #[test]
     fn external_reference_is_rejected() {
-        let svg = r#"<svg><a href="https://example.com/x">link</a></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><a href="https://example.com/x">link</a></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -839,7 +855,7 @@ mod tests {
 
     #[test]
     fn protocol_relative_reference_is_rejected() {
-        let svg = r##"<svg><image href="//cdn.example.com/a.png"/></svg>"##;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><image href="//cdn.example.com/a.png"/></svg>"##;
         let report = inspect_svg(svg);
         assert!(report.codes().contains("S_SVG_EXTERNAL_REFERENCE"));
     }
@@ -848,19 +864,19 @@ mod tests {
     fn reference_element_with_data_uri_is_allowed() {
         // 实测事实：真实 SeeCode 产物含 `<image href="data:image/png;base64,…">`
         // —— 内嵌位图不产生网络请求，必须放行。
-        let svg = r##"<svg><image href="data:image/png;base64,AAAA"/></svg>"##;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>"##;
         assert!(inspect_svg(svg).is_clean());
     }
 
     #[test]
     fn use_element_with_fragment_is_allowed() {
-        let svg = r##"<svg><defs><linearGradient id="g"/></defs><use href="#g"/></svg>"##;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/></defs><use href="#g"/></svg>"##;
         assert!(inspect_svg(svg).is_clean());
     }
 
     #[test]
     fn use_element_with_external_target_is_rejected() {
-        let svg = r##"<svg><use href="https://cdn.example.com/a.svg#g"/></svg>"##;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><use href="https://cdn.example.com/a.svg#g"/></svg>"##;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -870,7 +886,7 @@ mod tests {
 
     #[test]
     fn external_url_in_style_is_rejected() {
-        let svg = r#"<svg><style>.a{fill:url(https://cdn.example.com/a.svg#g)}</style></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(https://cdn.example.com/a.svg#g)}</style></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -880,7 +896,7 @@ mod tests {
 
     #[test]
     fn data_uri_and_fragment_are_allowed() {
-        let svg = r#"<svg><g fill="url(#grad)"><style>.b{background:url(data:image/png;base64,AAA)}</style></g></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><g fill="url(#grad)"><style>.b{background:url(data:image/png;base64,AAA)}</style></g></svg>"#;
         assert!(inspect_svg(svg).is_clean());
     }
 
@@ -900,7 +916,7 @@ mod tests {
 
     #[test]
     fn comments_are_ignored() {
-        let svg = r#"<svg><!-- <script>alert(1)</script> --><text>x</text></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><!-- <script>alert(1)</script> --><text>x</text></svg>"#;
         assert!(inspect_svg(svg).is_clean(), "注释内的内容不算");
     }
 
@@ -912,7 +928,7 @@ mod tests {
 
     #[test]
     fn entity_encoded_external_href_is_rejected_after_xml_decode() {
-        let svg = r#"<svg><image href="&#x68;ttps://evil.example/image.png"/></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><image href="&#x68;ttps://evil.example/image.png"/></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -922,7 +938,7 @@ mod tests {
 
     #[test]
     fn relative_resource_reference_is_rejected() {
-        let svg = r#"<svg><image href="images/pixel.png"/></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><image href="images/pixel.png"/></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -942,13 +958,13 @@ mod tests {
 
     #[test]
     fn css_escaped_external_url_is_rejected() {
-        let svg = r#"<svg><style>.a{fill:url(\68 ttps://evil.example/a.svg)}</style></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(\68 ttps://evil.example/a.svg)}</style></svg>"#;
         assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
     }
 
     #[test]
     fn entity_encoded_presentation_attribute_url_is_rejected() {
-        let svg = r#"<svg><rect fill="url(&#x68;ttps://evil.example/gradient.svg)"/></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(&#x68;ttps://evil.example/gradient.svg)"/></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -958,13 +974,13 @@ mod tests {
 
     #[test]
     fn css_comment_cannot_split_external_url_token() {
-        let svg = r#"<svg><style>.a{fill:u/**/rl(https://evil.example/a.svg)}</style></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:u/**/rl(https://evil.example/a.svg)}</style></svg>"#;
         assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
     }
 
     #[test]
     fn xml_entity_encoded_css_url_is_rejected_after_decode() {
-        let svg = r#"<svg><style>.a{fill:url(&#x68;ttps://evil.example/a.svg)}</style></svg>"#;
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(&#x68;ttps://evil.example/a.svg)}</style></svg>"#;
         assert!(
             inspect_svg(svg)
                 .codes()
@@ -974,7 +990,7 @@ mod tests {
 
     #[test]
     fn xml_base_attribute_is_rejected() {
-        let svg = r##"<svg xml:base="https://evil.example/" xmlns:xml="http://www.w3.org/XML/1998/namespace"><use href="#local"/></svg>"##;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" xml:base="https://evil.example/" xmlns:xml="http://www.w3.org/XML/1998/namespace"><use href="#local"/></svg>"##;
         assert!(inspect_svg(svg).codes().contains("S_SVG_NAMESPACE"));
     }
 
@@ -985,8 +1001,26 @@ mod tests {
     }
 
     #[test]
+    fn root_without_svg_namespace_is_rejected() {
+        let svg = r#"<svg><text>plain XML</text></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_ROOT_INVALID"));
+    }
+
+    #[test]
+    fn relative_url_in_presentation_attribute_is_rejected() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(../external.svg#paint)"/></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_EXTERNAL_REFERENCE"));
+    }
+
+    #[test]
+    fn escaped_url_in_presentation_attribute_is_rejected() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect fill="u\\72l(https://evil.example/a.svg#paint)"/></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
+    }
+
+    #[test]
     fn summary_lists_codes() {
-        let report = inspect_svg(r#"<svg><script>x</script></svg>"#);
+        let report = inspect_svg(r#"<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>"#);
         let summary = report.summary();
         assert!(summary.contains("S_SVG_SCRIPT"));
     }
