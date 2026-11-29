@@ -88,7 +88,8 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 
 - **Version 生命周期（近似协议已实现）**：调用方先上传对象，再创建 pending Version；提交时 AS 下载对象并重算 SHA-256，再写入 Output 并将 Version 转为 READY。LMMS 目前没有 upload-intent / finalize / checksum attestation 的完整两阶段对象协议；当前上传使用 `is_temporary=false`，finalize 是 no-op，不能视为生产级对象生命周期闭环。
 - **GenerationJob（真实 CLI 链路已验证）**：AS-2 keyed create 接入请求；WP-AS-11 将 `smark.seecode.input` envelope 编译为 CLI 根级 spec，并映射 `theme → skin` / `font_mode → fonts`；60 个 `TYPES + ALIASES` 与 vendored CLI 注册表对齐。CI e7 实际执行 SeeCode `render → export SVG` 并通过 SVG safety gate；Worker 随后完成上传、SHA-256 重算与 Migration 0006 单事务提交 Output / READY Version / Job / Attempt / audit。
-- **输入契约**：API 已 allowlist envelope/options/provenance；SeeCode CLI 在 Worker 执行阶段执行 diagram 逐字段 schema 校验。API 入队前完整 JSON Schema 验证仍未完成。\n- **Worker 默认姿态**：执行面五项配置全缺时为 coordination-only，不申报生成器能力、不领取 Job；配置部分缺失会启动失败。执行面启用不代表已获生产批准。
+- **输入契约**：API 已 allowlist envelope/options/provenance；SeeCode CLI 在 Worker 执行阶段执行 diagram 逐字段 schema 校验。API 入队前完整 JSON Schema 验证仍未完成。
+- **Worker 默认姿态**：执行面五项配置全缺时为 coordination-only，不申报生成器能力、不领取 Job；配置部分缺失会启动失败。执行面启用不代表已获生产批准。
 - **授权**：委托验证器使用 RS256/JWKS，固定 audience=`artifact-service`；issuer 清单为空时业务 API 全拒（default-deny）。AI-PM 真实签发、V11 撤销闭环及 G7 三服务联调尚未完成。
 - **Worker 安全边界**：当前有渲染子进程超时强杀、环境变量白名单和 SVG 静态检查；ART-03B-03 容器/OS 硬隔离与可证明死亡确认仍未验收。WP-AS-07 已将 heartbeat 延长至 render、upload、inspect、finalize 与 commit 全阶段；对象存储 I/O 期间取消仍需等待当前请求返回，完整可中断取消依赖 LMMS 幂等临时对象协议。
 - **生产状态**：DEV / CONTROLLED INTEGRATION ONLY；不批准真实生产流量，不批准在未满足 R2 门禁前打开 Worker 执行面。
