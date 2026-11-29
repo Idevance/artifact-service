@@ -227,3 +227,10 @@ R2 交付应同步修正文档状态：
 **CHANGES REQUIRED / NOT APPROVED FOR PRODUCTION ENABLEMENT**
 
 本报告更新了当前主干审计基线与实施状态。它不批准 PR #10/#13 原样合并，不批准生产部署，也不批准打开 Worker 执行面。旧审计只作为历史工作记录；当前主干状态以本报告与后续逐项关闭的 WP 为准。
+
+
+## 9. R2 后续关闭记录（2026-11-29）
+
+- **R2-P1-01 Attempt heartbeat gap：已由 WP-AS-07 / PR #19 关闭。** Worker heartbeat 现在覆盖 render、upload、inspect、finalize 与 commit；新增 3 秒 lease + 4 秒 fake file-service upload 回归测试。CI 全绿，merge commit：`5b6581c0b3622c9dac1cce44f3d89214ed810465`。
+- 取消请求在对象存储 I/O 中仍需等待当前 HTTP 请求返回；这不是强制中断，需依赖后续 LMMS 幂等临时对象协议解决。
+- R2-P0-01、R2-P0-02、R2-P1-02、R2-P1-03、R2-P1-04 与 R2-P2 findings 仍保持未关闭，生产放行裁决不变。
