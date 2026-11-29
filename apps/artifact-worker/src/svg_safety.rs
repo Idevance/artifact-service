@@ -354,11 +354,29 @@ fn is_safe_font_data_uri(value: &str) -> bool {
 }
 
 fn check_css_semantics(css: &str, at: String, report: &mut SvgSafetyReport) {
-    let lower = css.to_ascii_lowercase();
-    if css.contains('\\')
-        || css.contains("/*")
-        || css.contains("*/")
-        || lower.contains("@import")
+    if css.contains('\\') {
+        push_unique(
+            report,
+            "S_SVG_CSS_ACTIVE",
+            at.clone(),
+            "CSS escape sequence 不允许".to_string(),
+        );
+    }
+
+    let normalized = match strip_css_comments(css) {
+        Some(normalized) => normalized,
+        None => {
+            push_unique(
+                report,
+                "S_SVG_CSS_ACTIVE",
+                at.clone(),
+                "CSS comment 或 string 未闭合".to_string(),
+            );
+            return;
+        }
+    };
+    let lower = normalized.to_ascii_lowercase();
+    if lower.contains("@import")
         || lower.contains("expression(")
         || lower.contains("javascript:")
         || lower.contains("behavior:")
@@ -368,11 +386,11 @@ fn check_css_semantics(css: &str, at: String, report: &mut SvgSafetyReport) {
             report,
             "S_SVG_CSS_ACTIVE",
             at.clone(),
-            "CSS escape、comment、@import 或 active CSS 构造不允许".to_string(),
+            "CSS @import 或 active CSS 构造不允许".to_string(),
         );
     }
 
-    for target in find_css_urls_case_insensitive(css) {
+    for target in find_css_urls_case_insensitive(&normalized) {
         let safe = is_safe_fragment(&target)
             || is_safe_raster_data_uri(&target)
             || is_safe_font_data_uri(&target);
@@ -385,6 +403,55 @@ fn check_css_semantics(css: &str, at: String, report: &mut SvgSafetyReport) {
             );
         }
     }
+}
+
+/// 移除 CSS comments 后再扫描，避免 u/**/rl / @im/**/port 这类 token 拼接绕过。
+/// 字符串内容原样保留；未闭合 comment/string fail-closed。
+fn strip_css_comments(css: &str) -> Option<String> {
+    let bytes = css.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut cursor = 0usize;
+    let mut quote = None;
+
+    while cursor < bytes.len() {
+        if let Some(current_quote) = quote {
+            output.push(bytes[cursor]);
+            if bytes[cursor] == current_quote {
+                quote = None;
+            }
+            cursor += 1;
+            continue;
+        }
+
+        if matches!(bytes[cursor], b'\\'' | b'"') {
+            quote = Some(bytes[cursor]);
+            output.push(bytes[cursor]);
+            cursor += 1;
+            continue;
+        }
+
+        if bytes[cursor] == b'/' && bytes.get(cursor + 1) == Some(&b'*') {
+            cursor += 2;
+            while cursor + 1 < bytes.len()
+                && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/')
+            {
+                cursor += 1;
+            }
+            if cursor + 1 >= bytes.len() {
+                return None;
+            }
+            cursor += 2;
+            continue;
+        }
+
+        output.push(bytes[cursor]);
+        cursor += 1;
+    }
+
+    if quote.is_some() {
+        return None;
+    }
+    String::from_utf8(output).ok()
 }
 
 /// 从 CSS token 流中提取 url()，跳过普通字符串，且不接受转义/注释绕过。
