@@ -193,7 +193,8 @@ R2 交付应同步修正文档状态：
 | Version 对象生命周期 | PARTIAL | upload-intent/finalize/hash/recovery |
 | GenerationJob 主链 | IMPLEMENTED | 不代表生产可开放 |
 | Worker 全阶段租约监督 | PASS（WP-AS-07） | 保持 heartbeat 覆盖 render/upload/inspect/finalize/commit |
-| Worker OS/容器隔离 | BLOCKED | ART-03B-03 feasibility + 独立验收 |\n| Worker 字体外网请求 | OPEN（PR #23 pending） | 默认 system fonts；拒绝 google；真实 CLI 默认路径回归测试 |
+| Worker OS/容器隔离 | BLOCKED | ART-03B-03 feasibility + 独立验收 |
+| Worker 字体外网请求 | OPEN（PR #23 pending） | 默认 system fonts；拒绝 google；真实 CLI 默认路径回归测试 |
 | SVG sanitizer | PARTIAL | 解析器级/浏览器差分验证 |
 | 输入 JSON Schema | PARTIAL | 版本化 schema 与双侧校验 |
 | Worker 容量与运维 | PARTIAL | 资源限制、指标、故障演练 |
