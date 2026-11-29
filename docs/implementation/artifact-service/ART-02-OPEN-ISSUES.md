@@ -8,7 +8,7 @@
 |---|---|---|
 | 委托授权 | RS256/JWKS verifier 已实现；空 issuer 清单全拒 | AI-PM 真实 issuer、V11 撤销、G7 联调 |
 | Version 存储 | upload + 下载重算 SHA-256 + DB READY 提交已实现 | upload-intent、temporary/finalize、hash attestation、可靠孤儿回收 |
-| GenerationJob | AS-2 创建与 SeeCode Worker 执行链路已实现 | Worker 全阶段 heartbeat、OS/容器隔离、真实联调 |
+| GenerationJob | AS-2 创建与 SeeCode Worker 执行链路已实现；WP-AS-07 已补齐全阶段 heartbeat | OS/容器隔离、DeathConfirmed、I/O 中断式取消、真实联调 |
 | 输入安全 | envelope allowlist、diagram.type 清单、SVG 静态检查已实现 | 版本化 JSON Schema、解析器/浏览器差分验证 |
 | 生产放行 | 未批准 | R2 P0/P1 门禁关闭前禁止生产开放 |
 
@@ -37,7 +37,7 @@
 | # | 项 | 归属 |
 |---|---|---|
 | 8 | SeeCode Adapter 与基础 Worker 执行链路 | **已由 WP-AS-06 实现**（vendored CLI、执行循环、SVG 静态检查、输出提交）；不是生产隔离验收 | 后续 ART-03B-03 runtime isolation 与安全差分验证 |
-| 9 | GenerationJob Attempt/Lease、受控 Worker DB 权限、输入快照清理、基础执行循环 | **已实现并测试**（迁移 0002/0003/0006；WP-AS-06）。仍缺全阶段 heartbeat、ART-03B-03 容器隔离与死亡确认 |
+| 9 | GenerationJob Attempt/Lease、受控 Worker DB 权限、输入快照清理、基础执行循环与全阶段 heartbeat | **已实现并测试**（迁移 0002/0003/0006；WP-AS-06/07）。仍缺 ART-03B-03 容器隔离与 DeathConfirmed；对象存储 I/O 期间取消受当前请求超时约束 |
 | 10 | Mermaid Adapter | **已取消**：由前端 Markdown 编辑器负责解析与预览；Artifact Service 不提供专用能力。0001 中的 Mermaid seed 已由迁移 0002 删除。 |
 | 11 | `/metrics`（网络受限）+ Job 队列深度等指标 | 可观测性批次 |
 | 12 | outbox_event 表与事件通知 | ART-01 标注"若启用"；轮询为 V1 必选，事件通知后补 |
