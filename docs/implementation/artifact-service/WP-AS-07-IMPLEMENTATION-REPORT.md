@@ -1,7 +1,7 @@
 # WP-AS-07 — Worker Attempt 全生命周期租约监督
 
-> 状态：Implementation PR / CI pending
-> 基线：`main@718283c93b7946bb8f62b8abd33a9dc2fc3da94e`
+> 状态：Merged to main（PR #19；merge commit `5b6581c0b3622c9dac1cce44f3d89214ed810465`）
+> 实施基线：`main@718283c93b7946bb8f62b8abd33a9dc2fc3da94e`
 > 目标：修复 WP-AS-FOUNDATION-01-R2 的 R2-P1-01。
 
 ## 1. 问题
