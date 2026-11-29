@@ -21,15 +21,15 @@
 - 按解析后的 local name 检查禁止元素，阻断 namespace-prefixed script / foreignObject；
 - XML entity 解码后检查 href；资源引用只允许同文档片段，以及 image/feImage 上受限的内嵌 raster image data URI；相对 URL、协议 URL、未知 data MIME 均拒绝；
 - 拒绝 xml:base、未允许的 namespaced attributes、src/poster；
-- CSS 扫描跳过普通字符串，对 CSS escape/comment、@import、expression、javascript、behavior、-moz-binding fail-closed；url() 只允许片段、受限 raster image 与 base64 font data URI；
-- 保留旧扫描规则作为第二层，违规码按类别去重；
+- CSS 使用保守词法扫描（不是完整 CSS parser），跳过普通字符串；对 CSS escape/comment、@import、expression、javascript、behavior、-moz-binding fail-closed；扫描 style/style block 与 fill/stroke/filter/clip-path/mask/marker/cursor/color-profile/shape-inside/offset-path 等 URL-capable presentation attributes；url() 只允许片段、受限 raster image 与 base64 font data URI；
+- XML parser 先执行，明确限制输入 16 MiB、节点数 100,000、禁用 DTD；XML 解析成功后才运行旧扫描器第二层，避免 malformed XML 在 parser limit 前触发无界 tag vector 分配；违规码按类别去重；
 - Sanitizer policy version 从 svg-allowlist-1 升为 svg-allowlist-2。
 
 ## 3. 新增回归测试
 
 - namespace-prefixed script；
-- XML entity encoded external href；
-- relative resource reference；
+- XML entity encoded external href；\n- 无 SVG namespace 的根元素拒绝；
+- relative resource reference；\n- fill presentation attribute 中的 relative URL 与 escaped CSS url；\n- offset-path presentation attribute 中的 relative URL；
 - xml-stylesheet processing instruction；
 - CSS escaped external URL；
 - XML entity encoded CSS URL；
