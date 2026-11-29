@@ -22,7 +22,8 @@ WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处�
 1. AI-PM / LMMS 真实签发、JWKS 信任、委托撤销（V11）与 G7 跨服务联调尚无本仓库可验证的端到端证据。
 2. File Service 仍采用“上传即正式”的近似协议；没有 upload-intent / finalize / hash attestation / 可靠孤儿清理的完整两阶段对象生命周期。
 3. Worker 执行循环具备子进程超时强杀与数据库租约协调，但尚未具备 ART-03B-03 定义的 OS/容器硬隔离、独立监督器和可证明的进程死亡确认。
-4. Worker Attempt 全生命周期 heartbeat 已由 WP-AS-07 关闭；但取消信号在对象存储 I/O 中仍需等待当前 HTTP 请求返回，真正可中断取消依赖 LMMS 幂等临时对象/finalize 协议。\n5. Worker 执行面仍缺 OS/容器网络隔离；SeeCode 默认 Google Fonts 会发起外网请求并将图中文字子集放入请求参数，该问题已列为 R2-P1-05，PR #23 正在 fail-closed。
+4. Worker Attempt 全生命周期 heartbeat 已由 WP-AS-07 关闭；但取消信号在对象存储 I/O 中仍需等待当前 HTTP 请求返回，真正可中断取消依赖 LMMS 幂等临时对象/finalize 协议。
+5. Worker 执行面仍缺 OS/容器网络隔离；SeeCode 默认 Google Fonts 会发起外网请求并将图中文字子集放入请求参数，该问题已列为 R2-P1-05，PR #23 正在 fail-closed。
 
 因此，当前状态为 **DEV / CONTROLLED INTEGRATION ONLY**。不得把 Worker 执行循环接通解释为允许真实生产流量。
 
