@@ -43,6 +43,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: verify SeeCode runtime
+        run: node --version
       - uses: Swatinem/rust-cache@v2
       - name: clippy (deny warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
