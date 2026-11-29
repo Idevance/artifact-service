@@ -1,7 +1,7 @@
 # WP-AS-13 — SVG XML / CSS parser hardening
 
 > 状态：Implementation PR / CI pending
-> 基线：当前 main（WP-AS-11.1 已合并）
+> 基线：`main@8b1cf785922abcd717aec20866a05423131c272f`（PR #22 merge commit；包含 WP-AS-11.1 / PR #23）
 > 优先级：P1 Security
 
 ## 1. 原实现的绕过面
