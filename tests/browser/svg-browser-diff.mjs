@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -166,28 +166,30 @@ async function listen(server) {
   return `http://127.0.0.1:${address.port}`;
 }
 
-function trackedPage(context, origin, allowedPaths) {
+function installExternalRequestGuard(context, origin) {
   const externalRequests = [];
-  const unexpectedLocalRequests = [];
-  const pagePromise = context.newPage();
-  return pagePromise.then(async (page) => {
-    await context.route("**/*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin !== origin) {
-        externalRequests.push(url.href);
-        await route.abort();
-        return;
-      }
-      await route.continue();
-    });
-    page.on("request", (request) => {
-      const url = new URL(request.url());
-      if (url.origin === origin && !allowedPaths.has(url.pathname) && url.pathname !== "/favicon.ico") {
-        unexpectedLocalRequests.push(`${url.pathname}${url.search}`);
-      }
-    });
-    return { page, externalRequests, unexpectedLocalRequests };
+  context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) {
+      externalRequests.push(url.href);
+      await route.abort();
+      return;
+    }
+    await route.continue();
   });
+  return externalRequests;
+}
+
+async function trackedPage(context, origin, allowedPaths, externalRequests) {
+  const unexpectedLocalRequests = [];
+  const page = await context.newPage();
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === origin && !allowedPaths.has(url.pathname) && url.pathname !== "/favicon.ico") {
+      unexpectedLocalRequests.push(`${url.pathname}${url.search}`);
+    }
+  });
+  return { page, externalRequests, unexpectedLocalRequests };
 }
 
 function assertNoUnexpectedRequests(label, externalRequests, unexpectedLocalRequests) {
@@ -200,9 +202,11 @@ async function testBrowser(engineName, engine, origin) {
   try {
     console.log(`[${engineName}] browser version: ${browser.version()}`);
     const context = await browser.newContext();
+    const externalRequests = installExternalRequestGuard(context, origin);
 
     // Standalone SVG document.
-    const standalone = await trackedPage(context, origin, new Set(["/e7.svg"]));
+    externalRequests.length = 0;
+    const standalone = await trackedPage(context, origin, new Set(["/e7.svg"]), externalRequests);
     const standaloneStart = requestLog.length;
     await standalone.page.goto(`${origin}/e7.svg`, { waitUntil: "load" });
     await standalone.page.waitForTimeout(200);
@@ -235,10 +239,12 @@ async function testBrowser(engineName, engine, origin) {
     await standalone.page.close();
 
     // The same accepted bytes in img, object, embed and iframe contexts.
+    externalRequests.length = 0;
     const embedded = await trackedPage(
       context,
       origin,
       new Set(["/embed.html", "/e7.svg"]),
+      externalRequests,
     );
     const embedStart = requestLog.length;
     await embedded.page.goto(`${origin}/embed.html`, { waitUntil: "load" });
@@ -262,7 +268,8 @@ async function testBrowser(engineName, engine, origin) {
     await embedded.page.close();
 
     // A clean data-URI + fragment fixture must also stay local in each engine.
-    const clean = await trackedPage(context, origin, new Set(["/clean.svg"]));
+    externalRequests.length = 0;
+    const clean = await trackedPage(context, origin, new Set(["/clean.svg"]), externalRequests);
     await clean.page.goto(`${origin}/clean.svg`, { waitUntil: "load" });
     await clean.page.waitForTimeout(150);
     assertNoUnexpectedRequests(
@@ -274,7 +281,13 @@ async function testBrowser(engineName, engine, origin) {
 
     // Negative control: the sanitizer rejects this input, and the local-only
     // browser harness confirms that a raw standalone SVG can run script/load resources.
-    const unsafe = await trackedPage(context, origin, new Set(["/unsafe.svg", "/exfil", "/pixel.png"]));
+    externalRequests.length = 0;
+    const unsafe = await trackedPage(
+      context,
+      origin,
+      new Set(["/unsafe.svg", "/exfil", "/pixel.png"]),
+      externalRequests,
+    );
     const unsafeStart = requestLog.length;
     await unsafe.page.goto(`${origin}/unsafe.svg`, { waitUntil: "load" });
     await unsafe.page.waitForTimeout(300);
