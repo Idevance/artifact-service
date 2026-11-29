@@ -3,7 +3,7 @@
 > **审计结论：CHANGES REQUIRED / NOT APPROVED FOR PRODUCTION ENABLEMENT**
 >
 > 审计对象：`luqizheng/smark-artifact-service`
-> 基线：`main@136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`（含 WP-AS-07 / PR #19 与 WP-AS-11 / PR #21）
+> 基线：`main@b0eaa65ff45bae840f7842a78b31fb28e86f5add`（含 WP-AS-07 / PR #19 与 WP-AS-11 / PR #21）
 > 审计分支：`docs/wp-as-foundation-01-r2-current-main-audit`
 > 审计日期：2026-11-29
 > 范围：只读源码、Migration、部署、现有测试与实施报告审查；本报告不声称执行了生产环境验证、真实 LMMS 联调或本地全量测试。
@@ -23,7 +23,7 @@ WP-AS-05、WP-AS-06、WP-AS-07 与 WP-AS-11 已合并到当前主干。Artifact 
 2. File Service 仍采用“上传即正式”的近似协议；没有 upload-intent / finalize / hash attestation / 可靠孤儿清理的完整两阶段对象生命周期。
 3. Worker 执行循环具备子进程超时强杀与数据库租约协调，但尚未具备 ART-03B-03 定义的 OS/容器硬隔离、独立监督器和可证明的进程死亡确认。
 4. Worker Attempt 全生命周期 heartbeat 已由 WP-AS-07 关闭；但取消信号在对象存储 I/O 中仍需等待当前 HTTP 请求返回，真正可中断取消依赖 LMMS 幂等临时对象/finalize 协议。
-5. Worker 执行面仍缺 OS/容器网络隔离；SeeCode 默认 Google Fonts 会发起外网请求并将图中文字子集放入请求参数，该问题已列为 R2-P1-05，PR #23 正在 fail-closed。
+5. Worker 执行面仍缺 ART-03B-03 定义的通用 OS/容器网络隔离；SeeCode Google Fonts 特定外网请求路径已由 WP-AS-11.1 / PR #23 关闭（默认 system、显式 google fail-closed），但这不等于整个进程具备网络隔离。
 
 因此，当前状态为 **DEV / CONTROLLED INTEGRATION ONLY**。不得把 Worker 执行循环接通解释为允许真实生产流量。
 
@@ -31,8 +31,8 @@ WP-AS-05、WP-AS-06、WP-AS-07 与 WP-AS-11 已合并到当前主干。Artifact 
 
 ### 2.1 基线
 
-- main SHA：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`
-- 该基线包含 PR #17（WP-AS-06）、PR #19（WP-AS-07）、PR #20（状态同步）与 PR #21（WP-AS-11）。
+- main SHA：`b0eaa65ff45bae840f7842a78b31fb28e86f5add`
+- 该基线包含 PR #17（WP-AS-06）、PR #19（WP-AS-07）、PR #20（状态同步）、PR #21（WP-AS-11）与 PR #23（WP-AS-11.1 字体外网请求关闭）。
 - 本报告只把该 SHA 的文件内容作为源码审查依据；旧 PR #10/#13 的审计快照不作为当前实现证据。
 
 ### 2.2 审查文件
@@ -193,7 +193,7 @@ R2 交付应同步修正文档状态：
 | GenerationJob 主链 | IMPLEMENTED | 不代表生产可开放 |
 | Worker 全阶段租约监督 | PASS（WP-AS-07） | 保持 heartbeat 覆盖 render/upload/inspect/finalize/commit |
 | Worker OS/容器隔离 | BLOCKED | ART-03B-03 feasibility + 独立验收 |
-| Worker 字体外网请求 | OPEN（PR #23 pending） | 默认 system fonts；拒绝 google；真实 CLI 默认路径回归测试 |
+| Worker 字体外网请求 | CLOSED（WP-AS-11.1 / PR #23） | 默认 system fonts；API 与 Adapter 拒绝 google；e7 默认路径通过 |
 | SVG sanitizer | PARTIAL | 解析器级/浏览器差分验证 |
 | 输入 JSON Schema | PARTIAL | 版本化 schema 与双侧校验 |
 | Worker 容量与运维 | PARTIAL | 资源限制、指标、故障演练 |
@@ -239,7 +239,7 @@ R2 基线之后追加发现 **R2-P0-03 — SeeCode envelope / CLI spec shape mis
 
 **R2-P1-05 — SeeCode Google Fonts 导致 Worker 外网请求及文本字符外泄**
 
-**状态：OPEN / SECURITY HARDENING（PR #23 pending）**
+**状态：CLOSED / SECURITY HARDENING（WP-AS-11.1 / PR #23）**
 
 独立追踪 vendored SeeCode 的默认配置与 SVG 导出路径发现：
 - `tools/seecode/scripts/lib/config/config.mjs` 默认 `fonts='google'`；
@@ -247,8 +247,8 @@ R2 基线之后追加发现 **R2-P0-03 — SeeCode envelope / CLI spec shape mis
 - `tools/seecode/scripts/lib/page.mjs` 会生成 Google Fonts stylesheet；`tools/seecode/scripts/lib/export/fonts.mjs` 的 `embedFonts()` 会向 Google Fonts / 字体主机发起 `fetch()`，并将从图中文字提取的字符集合放入 `text=` 请求参数；
 - Worker 子进程清理凭据和环境变量，但 ART-03B-03 OS/容器网络隔离尚未验收；PR #21 的 e7 显式传入 `font_mode=system`，未覆盖省略选项的默认路径。
 
-**关闭措施：** PR #23（WP-AS-11.1）强制 Worker 编译结果默认 `fonts=system`，API admission 与 Worker Adapter 两侧拒绝 `font_mode=google`，并修改真实 CLI e7 省略 `font_mode` 以验证默认离线安全。PR #23 合并且 CI 通过后，本 finding 可关闭为“SeeCode 字体导出路径已 fail-closed”；但这不替代 ART-03B-03 对整个执行进程的网络隔离。
+**关闭证据：** PR #23 / WP-AS-11.1 merge commit `b0eaa65ff45bae840f7842a78b31fb28e86f5add`；CI run `46226249096` 的 fmt、clippy、PostgreSQL 16 全量测试、release binaries 与 Docker/Compose 全部成功。Worker 编译结果默认 `fonts=system`，API admission（envelope 与请求级 options）及 Worker Adapter 两侧拒绝 `font_mode=google`；真实 CLI e7 省略 `font_mode` 并通过 SVG safety gate。该 finding 仅关闭 SeeCode 字体导出外网请求路径，不替代 ART-03B-03 对整个执行进程的网络隔离。
 
 ## 12. 工作包编号修订
 
-R2 原计划将 **WP-AS-11** 用于 SVG sanitizer / 输入 schema hardening；实际 WP-AS-11 已用于 envelope 编译与真实 CLI 验证。为避免编号冲突，未完成的 sanitizer / schema hardening 后续统一编号为 **WP-AS-13**。WP-AS-11.1 专指 Worker Google Fonts 外网请求关闭，不代表整个 runtime egress isolation 已完成。
+R2 原计划将 **WP-AS-11** 用于 SVG sanitizer / 输入 schema hardening；实际 WP-AS-11 已用于 envelope 编译与真实 CLI 验证。为避免编号冲突，未完成的 sanitizer / schema hardening 后续统一编号为 **WP-AS-13**。WP-AS-11.1（PR #23）已关闭 Worker Google Fonts 外网请求路径；它不代表整个 runtime egress isolation 已完成。
