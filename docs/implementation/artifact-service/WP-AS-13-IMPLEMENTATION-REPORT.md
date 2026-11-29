@@ -9,6 +9,8 @@
 旧守卫依赖字符串扫描，不能等价于浏览器/XML parser 的解释：
 
 - namespace alias 可把 evil:script 绑定到 SVG namespace；旧扫描器只比较带前缀的 tag 字面值；
+- 属性值中合法的 `>` 可截断旧扫描器的标签片段，使后续 event attribute 未被检查；
+- CSS URL 出现在 `fill` / `filter` / `clip-path` 等 presentation attribute 时，旧扫描器无法可靠处理 relative URL 与 CSS escape；
 - XML character reference（例如 &#x68;ttps://...）在浏览器解析后会成为 URL，旧扫描器检查的却是未解码源码；
 - 相对路径资源引用不匹配旧的外部 scheme 清单，可能在有 base URI 时发起请求；
 - XML processing instruction（xml-stylesheet）被旧标签扫描器跳过；
