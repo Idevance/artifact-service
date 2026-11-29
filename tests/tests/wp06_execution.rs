@@ -3,7 +3,7 @@
 //! 拓扑：Worker `Executor`（真实 `PgWorkerCoordination` + 真实
 //! `FileServiceStorage` ↔ loopback fake LMMS token/file-service）+ 可编程
 //! FakeRenderer（注入 [`GeneratorAdapter`]，覆盖四类渲染结果）。
-//! 真实 vendored CLI 的本地冒烟由 `--features real-cli` 门控（CI 无 node）。
+//! e7 使用 CI 明确安装的 Node 20 调用真实 vendored CLI；其他 E2E 注入 FakeRenderer。
 //!
 //! 场景：
 //! * e1 全链：claim → 渲染（合法 SVG）→ 上传 → inspect 重算 sha256 →
@@ -411,7 +411,7 @@ async fn e7_real_seecode_cli_renders_public_input_envelope() {
         .await
         .expect("real vendored SeeCode CLI must render the public envelope");
     let svg = String::from_utf8(svg).expect("SVG must be UTF-8");
-    assert!(svg.contains("<svg"), "expected SVG output, got: {}", &svg[..svg.len().min(500)]);
+    assert!(svg.contains("<svg"), "expected SVG output, got: {}", svg.chars().take(500).collect::<String>());
     assert!(svg.contains("Real CLI envelope smoke"));
 }
 
