@@ -82,24 +82,17 @@ cargo run -p artifact-worker -- run            # 协调维护循环；SIGTERM / 
 Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读取用户委托。
 配置取值不合法时直接启动失败，不会静默回落默认值。
 
-## 当前状态（ART-02）
+## 当前状态（WP-AS-05 / WP-AS-06 已合并；R2 审计）
 
-SeeCode 架构基线：[`ART-03-seecode-adapter-design-v1.md`](docs/architecture/ART-03-seecode-adapter-design-v1.md)；Job/Worker/SVG 裁决：[`ART-03A-job-worker-svg-decisions-v1.md`](docs/architecture/ART-03A-job-worker-svg-decisions-v1.md)。Mermaid 不属于本服务职责。
+当前主干已实现 Artifact / Version / Reference 元数据管理、AS-1 durable creation identity、AS-2 caller identity、Version file-service 适配器，以及 GenerationJob 创建与 SeeCode Worker 执行链路。
 
-- **已实现**：health / ready / generators / Artifact 元数据（创建、查询、分页、
-  If-Match 更新）/ References / GenerationJob 查询与取消 / 幂等键 / 统一错误信封。
-- **已实现（数据库与 Worker 层）**：Job 输入快照、Attempt 与租约、原子领取、重试退避、
-  执行时限、取消协调、排队时限、审计，以及只拥有受控函数权限的独立 Worker 角色。
-  调用方可见的结果是 `GenerationJob` 响应里的 `error_code`、`attempt_count`、`max_attempts`
-  与 `cancel_requested`。详见 [ART-03B-01 实施报告 §12](docs/implementation/artifact-service/ART-03B-01-IMPLEMENTATION-REPORT.md)。
-- **被 P0 阻断（诚实 503，不伪装成功）**：Version 上传会话与 commit
-  （file-service upload-intent / checksum / finalize 协议缺失）。
-- **未实现（如实 unavailable）**：SeeCode Generator Adapter，
-  GenerationJob 创建 → 503 GENERATOR_UNAVAILABLE。Mermaid 由前端 Markdown 编辑器解析与预览，Artifact Service 不提供 Mermaid 专用能力。
-  没有 Adapter 的 Worker 不领取任何 Job。
-- **授权**：生产验证器 fail-closed——委托签发方存在两个 P0
-  （resource token 端点未鉴权挂载、claims 缺 aud/tid）关闭前，
-  所有业务端点默认 401/403。**没有运行时绕过开关**；
-  测试替身仅存在于 `test-doubles` cargo feature，发布二进制不包含。
+- **Version 生命周期（近似协议已实现）**：调用方先上传对象，再创建 pending Version；提交时 AS 下载对象并重算 SHA-256，再写入 Output 并将 Version 转为 READY。LMMS 目前没有 upload-intent / finalize / checksum attestation 的完整两阶段对象协议；当前上传使用 `is_temporary=false`，finalize 是 no-op，不能视为生产级对象生命周期闭环。
+- **GenerationJob（执行链路已实现）**：AS-2 keyed create 接入请求；Worker claim → vendored SeeCode CLI → SVG 静态检查 → file-service 上传 → SHA-256 重算 → Migration 0006 单事务提交 Output / READY Version / Job / Attempt / audit。
+- **Worker 默认姿态**：执行面五项配置全缺时为 coordination-only，不申报生成器能力、不领取 Job；配置部分缺失会启动失败。执行面启用不代表已获生产批准。
+- **授权**：委托验证器使用 RS256/JWKS，固定 audience=`artifact-service`；issuer 清单为空时业务 API 全拒（default-deny）。AI-PM 真实签发、V11 撤销闭环及 G7 三服务联调尚未完成。
+- **Worker 安全边界**：当前有渲染子进程超时强杀、环境变量白名单和 SVG 静态检查；ART-03B-03 容器/OS 硬隔离与可证明死亡确认仍未验收。当前 Worker heartbeat 只覆盖 render 阶段，upload/inspect/commit 阶段监督缺口已列入 R2。
+- **生产状态**：DEV / CONTROLLED INTEGRATION ONLY；不批准真实生产流量，不批准在未满足 R2 门禁前打开 Worker 执行面。
 
-详细状态见 `docs/implementation/artifact-service/ART-02-*.md`。
+当前独立审计报告：[WP-AS-FOUNDATION-01-R2 当前主干审计](docs/architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md)。完整实施细节见 `docs/implementation/artifact-service/WP-AS-05-IMPLEMENTATION-REPORT.md` 与 `WP-AS-06-IMPLEMENTATION-REPORT.md`。
+
+Mermaid 不属于本服务职责，由前端 Markdown 编辑器解析与预览。
