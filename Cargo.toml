@@ -7,7 +7,7 @@ members = [
     "crates/artifact-application",
     "crates/artifact-infrastructure",
     "crates/artifact-contract",
-    "crates/artifact-client",
+    "crates/cognivance-artifact-client",
     "tests",
 ]
 
@@ -22,7 +22,7 @@ artifact-domain = { path = "crates/artifact-domain" }
 artifact-application = { path = "crates/artifact-application" }
 artifact-infrastructure = { path = "crates/artifact-infrastructure" }
 artifact-contract = { path = "crates/artifact-contract" }
-artifact-client = { path = "crates/artifact-client" }
+cognivance-artifact-client = { path = "crates/cognivance-artifact-client" }
 
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["full"] }

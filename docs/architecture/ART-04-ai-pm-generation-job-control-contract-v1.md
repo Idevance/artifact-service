@@ -137,7 +137,7 @@ Do not use one shared status field or shared database across the two services.
 
 ## 6. SDK requirements
 
-The Rust `artifact-client` currently exposes `request_generation`, but the inspected client surface does not yet expose the corresponding Job read/cancel operations. Before AI-PM production integration, add and contract-test:
+The Rust `cognivance-artifact-client` currently exposes `request_generation`, but the inspected client surface does not yet expose the corresponding Job read/cancel operations. Before AI-PM production integration, add and contract-test:
 
 - `get_generation_job(job_id, context)`;
 - `cancel_generation_job(job_id, context)`;

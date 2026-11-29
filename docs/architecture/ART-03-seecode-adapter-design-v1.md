@@ -1,7 +1,7 @@
 # ART-03 — SeeCode Generator Adapter 设计基线
 
 > 状态：架构基线；ART-03A 的输入持久化、Attempt/Lease、Worker 身份和 SVG 安全裁决见 `ART-03A-job-worker-svg-decisions-v1.md`。
-> 目标仓库：`luqizheng/smark-artifact-service`
+> 目标仓库：`cognivance-artifact-service`（GitHub 仓库名暂为 `luqizheng/smark-artifact-service`）
 > 基线提交：`561ee7981cb6f7a9ea743ae983e126f3d411851f`
 > 上游实现来源：AI-PM `tools/seecode/` 与既有 Visualization SeeCode 集成
 > 决策：Mermaid 不属于 Artifact Service；不实现 Mermaid Adapter。

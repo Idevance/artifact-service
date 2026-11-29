@@ -6,13 +6,13 @@
 
 mod common;
 
-use artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use artifact_contract::{
     CreateArtifactRequest, CreateReferenceRequest, ListArtifactsQuery, SetCurrentVersionRequest,
     UpdateArtifactRequest,
 };
 use artifact_domain::Action;
 use artifact_infrastructure::test_support::TestDelegationVerifier;
+use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use std::sync::Arc;
 
 fn create_request(name: &str, project: uuid::Uuid) -> CreateArtifactRequest {

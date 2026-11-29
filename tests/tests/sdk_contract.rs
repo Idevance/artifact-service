@@ -1,14 +1,14 @@
 //! Consumer Contract Tests（ART-01 §10.1/§10.3）：AI-PM 未来通过
-//! `artifact-client` SDK 消费本服务；SDK 的调用方式与错误语义必须与
+//! `cognivance-artifact-client` SDK 消费本服务；SDK 的调用方式与错误语义必须与
 //! OpenAPI 规范一致。
 
 mod common;
 
-use artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use artifact_contract::{
     CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest, ListArtifactsQuery,
     SetCurrentVersionRequest, UpdateArtifactRequest,
 };
+use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use uuid::Uuid;
 
 fn client(base: &str) -> ArtifactClient {
@@ -251,7 +251,7 @@ async fn sdk_surfaces_error_envelope_fields(pool: sqlx::PgPool) {
         .await
         .unwrap_err();
     match &err {
-        artifact_client::SdkError::Api {
+        cognivance_artifact_client::SdkError::Api {
             status,
             code,
             request_id,
@@ -272,7 +272,7 @@ async fn sdk_surfaces_error_envelope_fields(pool: sqlx::PgPool) {
     // generators 无凭证同样得到 401 信封（Q3 全量 delegation）。
     let err = client.generators(&CallContext::new()).await.unwrap_err();
     match &err {
-        artifact_client::SdkError::Api { status, code, .. } => {
+        cognivance_artifact_client::SdkError::Api { status, code, .. } => {
             assert_eq!(*status, 401);
             assert_eq!(code, "UNAUTHENTICATED");
         }
@@ -283,9 +283,9 @@ async fn sdk_surfaces_error_envelope_fields(pool: sqlx::PgPool) {
 #[test]
 fn sdk_has_no_internal_aipm_dependencies() {
     // 静态守卫：SDK 依赖面只允许本仓库 contract 与公共栈。
-    // （真实保证由 Cargo 依赖图给出：artifact-client 的 Cargo.toml 仅依赖
+    // （真实保证由 Cargo 依赖图给出：cognivance-artifact-client 的 Cargo.toml 仅依赖
     //   artifact-contract / reqwest / serde / uuid / thiserror。）
-    let manifest = include_str!("../../crates/artifact-client/Cargo.toml");
+    let manifest = include_str!("../../crates/cognivance-artifact-client/Cargo.toml");
     assert!(!manifest.contains("pm-domain"));
     assert!(!manifest.contains("pm-application"));
     assert!(!manifest.contains("pm-infrastructure"));

@@ -3,7 +3,7 @@
 > **状态：** 已确认，纳入 Artifact Service ART-01 V1 正式 API 契约  
 > **确认日期：** 2026-11-25  
 > **适用基线：** ART-01 V1.0（本仓库）  
-> **契约权威：** `smark-artifact-service` 仓库；OpenAPI 3.1 为 API 描述的唯一来源
+> **契约权威：** `cognivance-artifact-service` 仓库（GitHub 仓库名暂为 `luqizheng/smark-artifact-service`）；OpenAPI 3.1 为 API 描述的唯一来源
 
 ## 1. 决策
 

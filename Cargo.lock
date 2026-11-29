@@ -76,18 +76,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "artifact-client"
-version = "0.1.0"
-dependencies = [
- "artifact-contract",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror",
- "uuid",
-]
-
-[[package]]
 name = "artifact-contract"
 version = "0.1.0"
 dependencies = [
@@ -139,7 +127,6 @@ version = "0.1.0"
 dependencies = [
  "artifact-api",
  "artifact-application",
- "artifact-client",
  "artifact-contract",
  "artifact-domain",
  "artifact-infrastructure",
@@ -149,6 +136,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chrono",
+ "cognivance-artifact-client",
  "jsonwebtoken",
  "rand 0.8.8",
  "reqwest",
@@ -366,6 +354,18 @@ dependencies = [
  "serde",
  "wasm-bindgen",
  "windows-link",
+]
+
+[[package]]
+name = "cognivance-artifact-client"
+version = "0.1.0"
+dependencies = [
+ "artifact-contract",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "uuid",
 ]
 
 [[package]]
@@ -1606,6 +1606,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rsa"
 version = "0.9.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1623,15 +1632,6 @@ dependencies = [
  "spki",
  "subtle",
  "zeroize",
-]
-
-[[package]]
-name = "roxmltree"
-version = "0.21.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
-dependencies = [
- "memchr",
 ]
 
 [[package]]
