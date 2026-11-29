@@ -104,7 +104,7 @@ WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处�
 
 ### R2-P1-01 — Attempt heartbeat 生命周期监督
 
-<badge> CLOSED </badge>
+**状态：CLOSED**
 
 **状态：CLOSED by WP-AS-07 / PR #19**
 
