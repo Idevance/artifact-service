@@ -28,8 +28,11 @@
 ## 3. 新增回归测试
 
 - namespace-prefixed script；
-- XML entity encoded external href；\n- 无 SVG namespace 的根元素拒绝；
-- relative resource reference；\n- fill presentation attribute 中的 relative URL 与 escaped CSS url；\n- offset-path presentation attribute 中的 relative URL；
+- XML entity encoded external href；
+- 无 SVG namespace 的根元素拒绝；
+- relative resource reference；
+- fill presentation attribute 中的 relative URL 与 escaped CSS url；
+- offset-path presentation attribute 中的 relative URL；
 - xml-stylesheet processing instruction；
 - CSS escaped external URL；
 - XML entity encoded CSS URL；
