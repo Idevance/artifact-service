@@ -1027,7 +1027,11 @@ mod tests {
     #[test]
     fn relative_url_in_motion_path_is_rejected() {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><path offset-path="url(../external.svg#path)"/></svg>"#;
-        assert!(inspect_svg(svg).codes().contains("S_SVG_EXTERNAL_REFERENCE"));
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
     }
 
     #[test]
