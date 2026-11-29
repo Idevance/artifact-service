@@ -18,7 +18,7 @@ apps/artifact-api            HTTP Server（axum；serve / migrate 子命令）
 apps/artifact-worker         独立 Worker（Job 协调维护 + 可选 SeeCode 执行面；执行配置全缺时不领取 Job）
 crates/artifact-domain       领域模型与不变量（纯规则，无 IO）
 crates/artifact-application  端口（ports）与应用服务
-crates/artifact-infrastructure  PostgreSQL 仓储、fail-closed 验证器、协议阻断存储端口
+crates/artifact-infrastructure  PostgreSQL 仓储、fail-closed 验证器、LMMS File Service 适配器
 crates/artifact-contract     API DTO 与统一错误信封（与 openapi/openapi.yaml 契约测试对齐）
 crates/artifact-client       独立 Rust SDK（AI-PM 消费者使用，零 AI-PM 内部依赖）
 openapi/openapi.yaml         OpenAPI 3.1 —— 唯一 API 描述来源
