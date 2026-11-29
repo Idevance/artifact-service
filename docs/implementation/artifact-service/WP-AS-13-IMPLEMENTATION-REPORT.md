@@ -1,6 +1,6 @@
 # WP-AS-13 — SVG XML / CSS parser hardening
 
-> 状态：Implementation PR / CI pending
+> 状态：MERGED / PARTIAL IMPLEMENTATION — parser-aware 静态检查切片已合并；浏览器差分与 API JSON Schema 仍开放
 > 基线：`main@8b1cf785922abcd717aec20866a05423131c272f`（PR #22 merge commit；包含 WP-AS-11.1 / PR #23）
 > 优先级：P1 Security
 
@@ -52,6 +52,7 @@
 
 ## 5. 验收
 
-- fmt / clippy / workspace tests（PostgreSQL 16）全绿；
+- PR #24 merge commit：`685adf709a002bfa92a665db9d81a479153afa93`；
+- CI run：`46228373432`，head `52176f0498a5f97836646fbfd28b1a7c466828e2`，fmt / clippy / workspace tests（PostgreSQL 16）全绿；
 - 真实 SeeCode e7 仍通过 sanitizer policy v2；
 - release binaries、migration hash guard、Docker/Compose 全绿。
