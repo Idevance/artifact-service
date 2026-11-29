@@ -39,9 +39,9 @@ WP-AS-06 的 `execute_job` 在 render future 完成后即 abort heartbeat task�
 - ART-03B-03 的容器/OS 隔离、独立监督器与 DeathConfirmed 仍未实现。
 - 不修改 Worker 并发策略、资源配额或 SVG sanitizer。
 
-## 5. 验收门槛
+## 5. 验收结果
 
-- fmt / clippy / workspace tests / PostgreSQL 16 CI 全绿；
-- e6 在真实 PostgreSQL 测试与 fake file-service 延迟场景稳定通过；
-- 代码复核确认所有 render 失败路径都会停止 heartbeat，所有输出提交路径都在 DB commit 结束后停止 heartbeat；
-- 本 WP 不构成 Worker 生产启用批准。
+- CI run #222：fmt、clippy、workspace tests（PostgreSQL 16）、release API/Worker binary builds、migration hash guard、Docker images 与 Compose 全部成功；
+- e6 在 PostgreSQL 16 + fake file-service 4 秒上传延迟下通过（lease 3 秒）；
+- PR #19 已合并，main merge commit：`5b6581c0b3622c9dac1cce44f3d89214ed810465`；
+- 本 WP 只修复租约监督范围，不构成 Worker 生产启用批准。
