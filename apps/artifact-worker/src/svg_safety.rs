@@ -135,13 +135,21 @@ pub fn inspect_svg(svg: &str) -> SvgSafetyReport {
 const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+const MAX_XML_NODES: u32 = 100_000;
 
 /// 使用 XML parser 检查浏览器实际解析后的元素、namespace、attribute 与 CSS。
 ///
 /// 旧扫描器保留为快速的历史规则集；本函数补齐其无法正确处理的 XML namespace、
 /// entity expansion、processing instruction、相对 URL 与 CSS escape/comment。
 fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
-    let document = match roxmltree::Document::parse(svg) {
+    let document = match roxmltree::Document::parse_with_options(
+        svg,
+        roxmltree::ParsingOptions {
+            allow_dtd: false,
+            nodes_limit: MAX_XML_NODES,
+            entity_resolver: None,
+        },
+    ) {
         Ok(document) => document,
         Err(_) => {
             push_unique(
