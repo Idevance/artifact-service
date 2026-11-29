@@ -15,7 +15,7 @@ SMARK **Artifact Service** —— AI-PM 的独立产物基础设施：Artifact /
 
 ```text
 apps/artifact-api            HTTP Server（axum；serve / migrate 子命令）
-apps/artifact-worker         独立 Worker（Job 协调维护；无 Generator Adapter 时不领取 Job）
+apps/artifact-worker         独立 Worker（Job 协调维护 + 可选 SeeCode 执行面；执行配置全缺时不领取 Job）
 crates/artifact-domain       领域模型与不变量（纯规则，无 IO）
 crates/artifact-application  端口（ports）与应用服务
 crates/artifact-infrastructure  PostgreSQL 仓储、fail-closed 验证器、协议阻断存储端口
@@ -90,7 +90,7 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 - **GenerationJob（执行链路已实现）**：AS-2 keyed create 接入请求；Worker claim → vendored SeeCode CLI → SVG 静态检查 → file-service 上传 → SHA-256 重算 → Migration 0006 单事务提交 Output / READY Version / Job / Attempt / audit。
 - **Worker 默认姿态**：执行面五项配置全缺时为 coordination-only，不申报生成器能力、不领取 Job；配置部分缺失会启动失败。执行面启用不代表已获生产批准。
 - **授权**：委托验证器使用 RS256/JWKS，固定 audience=`artifact-service`；issuer 清单为空时业务 API 全拒（default-deny）。AI-PM 真实签发、V11 撤销闭环及 G7 三服务联调尚未完成。
-- **Worker 安全边界**：当前有渲染子进程超时强杀、环境变量白名单和 SVG 静态检查；ART-03B-03 容器/OS 硬隔离与可证明死亡确认仍未验收。当前 Worker heartbeat 只覆盖 render 阶段，upload/inspect/commit 阶段监督缺口已列入 R2。
+- **Worker 安全边界**：当前有渲染子进程超时强杀、环境变量白名单和 SVG 静态检查；ART-03B-03 容器/OS 硬隔离与可证明死亡确认仍未验收。WP-AS-07 已将 heartbeat 延长至 render、upload、inspect、finalize 与 commit 全阶段；对象存储 I/O 期间取消仍需等待当前请求返回，完整可中断取消依赖 LMMS 幂等临时对象协议。
 - **生产状态**：DEV / CONTROLLED INTEGRATION ONLY；不批准真实生产流量，不批准在未满足 R2 门禁前打开 Worker 执行面。
 
 当前独立审计报告：[WP-AS-FOUNDATION-01-R2 当前主干审计](docs/architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md)。完整实施细节见 `docs/implementation/artifact-service/WP-AS-05-IMPLEMENTATION-REPORT.md` 与 `WP-AS-06-IMPLEMENTATION-REPORT.md`。
