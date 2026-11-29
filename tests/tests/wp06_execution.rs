@@ -31,9 +31,9 @@ use axum::{
 };
 use common::*;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use std::sync::atomic::{AtomicU64, Ordering};
 use uuid::Uuid;
 
 // ── FakeRenderer（可编程渲染结果） ─────────────────────────────────────
@@ -411,13 +411,12 @@ async fn e6_attempt_lease_is_renewed_during_slow_output_upload(pool: sqlx::PgPoo
         status, "succeeded",
         "the Attempt lease must remain valid throughout output upload; error={error_code:?}"
     );
-    let outputs: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM artifact.artifact_output WHERE artifact_id = $1",
-    )
-    .bind(artifact)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let outputs: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM artifact.artifact_output WHERE artifact_id = $1")
+            .bind(artifact)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(outputs, 1);
 }
 
