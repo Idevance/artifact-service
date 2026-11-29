@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(rejected(&bad_theme).field, "input.options.theme");
 
         let mut bad_provenance = envelope(json!([]), json!([]));
-        bad_provenance["provenance"] = json!({"secret": "must-not-pass"});
+        bad_provenance["provenance"] = json!({"unexpected": "must-not-pass"});
         assert_eq!(rejected(&bad_provenance).field, "input.provenance");
     }
 
