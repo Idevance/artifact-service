@@ -266,10 +266,23 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
     }
 
     if let Some(provenance) = root.get("provenance") {
-        if !provenance.is_object() {
-            return Err(AdapterError::Rejected(
-                "input.provenance must be an object when present".into(),
-            ));
+        let provenance = provenance
+            .as_object()
+            .ok_or_else(|| AdapterError::Rejected("input.provenance must be an object".into()))?;
+        for (key, value) in provenance {
+            if !matches!(key.as_str(), "source_system" | "source_schema" | "correlation_id") {
+                return Err(AdapterError::Rejected(
+                    "input.provenance contains an unsupported field".into(),
+                ));
+            }
+            match value.as_str() {
+                Some(text) if !text.trim().is_empty() && text.chars().count() <= 128 => {}
+                _ => {
+                    return Err(AdapterError::Rejected(format!(
+                        "input.provenance.{key} must be a non-empty string of at most 128 characters"
+                    )));
+                }
+            }
         }
     }
 
