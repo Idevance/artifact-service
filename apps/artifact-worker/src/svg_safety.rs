@@ -136,6 +136,19 @@ const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 const MAX_XML_NODES: u32 = 100_000;
+const CSS_URL_ATTRIBUTES: &[&str] = &[
+    "fill",
+    "stroke",
+    "filter",
+    "clip-path",
+    "mask",
+    "marker",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
+    "cursor",
+    "color-profile",
+];
 
 /// 使用 XML parser 检查浏览器实际解析后的元素、namespace、attribute 与 CSS。
 ///
@@ -262,12 +275,10 @@ fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
                     at.clone(),
                     "SVG 不允许 src/poster 资源引用属性".to_string(),
                 );
-            } else if attribute_name == "style" {
-                check_css_semantics(
-                    attribute.value(),
-                    at.clone(),
-                    report,
-                );
+            } else if attribute_name == "style"
+                || CSS_URL_ATTRIBUTES.contains(&attribute_name.as_str())
+            {
+                check_css_semantics(attribute.value(), at.clone(), report);
             }
         }
 
@@ -932,6 +943,16 @@ mod tests {
     fn css_escaped_external_url_is_rejected() {
         let svg = r#"<svg><style>.a{fill:url(\68 ttps://evil.example/a.svg)}</style></svg>"#;
         assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
+    }
+
+    #[test]
+    fn entity_encoded_presentation_attribute_url_is_rejected() {
+        let svg = r#"<svg><rect fill="url(&#x68;ttps://evil.example/gradient.svg)"/></svg>"#;
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
     }
 
     #[test]
