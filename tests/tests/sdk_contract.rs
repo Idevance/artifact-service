@@ -4,11 +4,11 @@
 
 mod common;
 
-use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use artifact_contract::{
     CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest, ListArtifactsQuery,
     SetCurrentVersionRequest, UpdateArtifactRequest,
 };
+use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use uuid::Uuid;
 
 fn client(base: &str) -> ArtifactClient {

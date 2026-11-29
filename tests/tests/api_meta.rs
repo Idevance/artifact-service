@@ -3,8 +3,8 @@
 
 mod common;
 
-use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 use artifact_domain::Action;
+use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 
 #[sqlx::test(migrations = "../migrations")]
 async fn health_reports_build_info(pool: sqlx::PgPool) {
