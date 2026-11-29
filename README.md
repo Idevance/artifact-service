@@ -93,6 +93,6 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 - **Worker 安全边界**：当前有渲染子进程超时强杀、环境变量白名单和 SVG 静态检查；ART-03B-03 容器/OS 硬隔离与可证明死亡确认仍未验收。WP-AS-07 已将 heartbeat 延长至 render、upload、inspect、finalize 与 commit 全阶段；对象存储 I/O 期间取消仍需等待当前请求返回，完整可中断取消依赖 LMMS 幂等临时对象协议。
 - **生产状态**：DEV / CONTROLLED INTEGRATION ONLY；不批准真实生产流量，不批准在未满足 R2 门禁前打开 Worker 执行面。
 
-当前独立审计报告：[WP-AS-FOUNDATION-01-R2 当前主干审计](docs/architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md)。完整实施细节见 `docs/implementation/artifact-service/WP-AS-05-IMPLEMENTATION-REPORT.md` 与 `WP-AS-06-IMPLEMENTATION-REPORT.md`。
+当前独立审计报告：[WP-AS-FOUNDATION-01-R2 当前主干审计](docs/architecture/WP-AS-FOUNDATION-01-R2-CURRENT-MAIN-AUDIT.md)。完整实施细节见 `docs/implementation/artifact-service/WP-AS-05-IMPLEMENTATION-REPORT.md`、`WP-AS-06-IMPLEMENTATION-REPORT.md` 与 `WP-AS-07-IMPLEMENTATION-REPORT.md`。
 
 Mermaid 不属于本服务职责，由前端 Markdown 编辑器解析与预览。
