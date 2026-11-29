@@ -33,6 +33,7 @@ use common::*;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
 use uuid::Uuid;
 
 // ── FakeRenderer（可编程渲染结果） ─────────────────────────────────────
@@ -88,12 +89,17 @@ impl GeneratorAdapter for FakeRenderer {
 #[derive(Clone, Default)]
 struct FileState {
     objects: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    upload_delay_ms: Arc<AtomicU64>,
 }
 
 async fn fake_upload(
     AxumState(state): AxumState<FileState>,
     mut multipart: Multipart,
 ) -> Result<axum::Json<serde_json::Value>, (StatusCode, &'static str)> {
+    let delay_ms = state.upload_delay_ms.load(Ordering::Relaxed);
+    if delay_ms > 0 {
+        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+    }
     let mut data: Option<Vec<u8>> = None;
     while let Ok(Some(field)) = multipart.next_field().await {
         if field.name() == Some("file") {
@@ -376,6 +382,43 @@ async fn e4_rejected_input_fails_without_retry(pool: sqlx::PgPool) {
         "deterministic input rejection must not retry"
     );
     assert_eq!(error_code.as_deref(), Some("INPUT_REJECTED"));
+}
+
+#[sqlx::test(migrations = "../migrations")]
+async fn e6_attempt_lease_is_renewed_during_slow_output_upload(pool: sqlx::PgPool) {
+    let artifact = sql_insert_artifact(&pool, TENANT, PROJECT_1, "wp07-e6").await;
+    let job_id = seed_job(&pool, artifact).await;
+    let (file_base, files) = spawn_fake_file_service().await;
+    // upload 耗时超过 3 秒租约；若 render 结束后 heartbeat 被提前 abort，
+    // commit 必须以 stale 拒绝。正确实现应在对象 I/O 阶段持续续租。
+    files.upload_delay_ms.store(4_000, Ordering::Relaxed);
+    let token_base = spawn_fake_token_service().await;
+    let coordination: Arc<dyn WorkerCoordinationPort> =
+        Arc::new(PgWorkerCoordination { pool: pool.clone() });
+    let executor = Executor::new(
+        coordination,
+        real_storage(&file_base, &token_base),
+        Arc::new(FakeRenderer(Arc::new(Mutex::new(RenderMode::Safe)))),
+        "wp07-slow-upload-worker",
+        3,
+        LMMS_TID,
+    );
+
+    executor.claim_and_execute().await;
+
+    let (status, error_code) = job_state(&pool, job_id).await;
+    assert_eq!(
+        status, "succeeded",
+        "the Attempt lease must remain valid throughout output upload; error={error_code:?}"
+    );
+    let outputs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artifact.artifact_output WHERE artifact_id = $1",
+    )
+    .bind(artifact)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(outputs, 1);
 }
 
 #[sqlx::test(migrations = "../migrations")]
