@@ -1,0 +1,56 @@
+name: svg browser differential
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/artifact-worker/src/svg_safety.rs"
+      - "apps/artifact-worker/src/bin/svg_safety_check.rs"
+      - "apps/artifact-worker/Cargo.toml"
+      - "Cargo.lock"
+      - "tests/browser/**"
+      - "tools/seecode/**"
+      - ".github/workflows/svg-browser-diff.yml"
+  pull_request:
+    paths:
+      - "apps/artifact-worker/src/svg_safety.rs"
+      - "apps/artifact-worker/src/bin/svg_safety_check.rs"
+      - "apps/artifact-worker/Cargo.toml"
+      - "Cargo.lock"
+      - "tests/browser/**"
+      - "tools/seecode/**"
+      - ".github/workflows/svg-browser-diff.yml"
+
+concurrency:
+  group: svg-browser-diff-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser-differential:
+    name: Chromium + Firefox + WebKit SVG differential
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-1.56.1
+      - name: Install pinned browser test dependencies
+        run: npm ci --prefix tests/browser
+      - name: Install Chromium, Firefox and WebKit
+        run: npx --prefix tests/browser playwright install --with-deps chromium firefox webkit
+      - name: Build the production SVG safety implementation as a test checker
+        run: cargo build --locked -p artifact-worker --bin svg-safety-check --features svg-safety-check
+      - name: Run browser differential tests
+        run: npm test --prefix tests/browser
+        env:
+          SVG_SAFETY_CHECK: ${{ github.workspace }}/target/debug/svg-safety-check
