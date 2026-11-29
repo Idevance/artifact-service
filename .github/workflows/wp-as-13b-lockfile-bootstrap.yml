@@ -22,16 +22,14 @@ jobs:
         working-directory: tests/browser
         run: |
           npm install --package-lock-only --ignore-scripts
-          ls -la
-          git status --short
       - name: Commit package-lock.json
         run: |
-          if git diff --quiet -- tests/browser/package-lock.json; then
-            echo "package-lock.json was not generated"
-            exit 1
+          git add tests/browser/package-lock.json
+          if git diff --cached --quiet; then
+            echo "package-lock.json has no changes"
+            exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tests/browser/package-lock.json
           git commit -m "build(test): lock Playwright browser test dependencies"
           git push origin "HEAD:${GITHUB_REF_NAME}"
