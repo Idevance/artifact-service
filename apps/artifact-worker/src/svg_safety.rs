@@ -423,7 +423,7 @@ fn strip_css_comments(css: &str) -> Option<String> {
             continue;
         }
 
-        if matches!(bytes[cursor], b'\\'' | b'"') {
+        if matches!(bytes[cursor], b'\'' | b'"') {
             quote = Some(bytes[cursor]);
             output.push(bytes[cursor]);
             cursor += 1;
@@ -1034,7 +1034,11 @@ mod tests {
     #[test]
     fn css_escaped_external_url_is_rejected() {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(\68 ttps://evil.example/a.svg)}</style></svg>"#;
-        assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
     }
 
     #[test]
