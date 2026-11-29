@@ -22,7 +22,7 @@ WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处�
 1. AI-PM / LMMS 真实签发、JWKS 信任、委托撤销（V11）与 G7 跨服务联调尚无本仓库可验证的端到端证据。
 2. File Service 仍采用“上传即正式”的近似协议；没有 upload-intent / finalize / hash attestation / 可靠孤儿清理的完整两阶段对象生命周期。
 3. Worker 执行循环具备子进程超时强杀与数据库租约协调，但尚未具备 ART-03B-03 定义的 OS/容器硬隔离、独立监督器和可证明的进程死亡确认。
-4. 当前执行器在渲染结束后停止 heartbeat，随后执行 upload → inspect/download+hash → finalize(no-op) → commit；这段 I/O 阶段没有续租/取消轮询。默认 lease 为 300 秒且 HTTP 请求有超时，但配置允许更短 lease，多个网络阶段可串联耗时。必须补齐覆盖完整 Attempt 生命周期的 heartbeat/cancel/deadline 监督。
+4. Worker Attempt 全生命周期 heartbeat 已由 WP-AS-07 关闭；但取消信号在对象存储 I/O 中仍需等待当前 HTTP 请求返回，真正可中断取消依赖 LMMS 幂等临时对象/finalize 协议。\n5. Worker 执行面仍缺 OS/容器网络隔离；SeeCode 默认 Google Fonts 会发起外网请求并将图中文字子集放入请求参数，该问题已列为 R2-P1-05，PR #23 正在 fail-closed。
 
 因此，当前状态为 **DEV / CONTROLLED INTEGRATION ONLY**。不得把 Worker 执行循环接通解释为允许真实生产流量。
 
@@ -180,7 +180,7 @@ R2 交付应同步修正文档状态：
 - Version API：改为“近似 file-service 协议已实现；完整 upload-intent/finalize 仍阻断生产”；
 - GenerationJob：改为“创建与 SeeCode 执行链路已实现；Worker 执行面默认关闭”；
 - 生产授权：明确 issuer 未配置仍全拒，V11/G7 未完成；
-- Worker：明确 render 阶段 heartbeat、I/O 阶段缺口与 ART-03B-03 隔离未验收。
+- Worker：明确 WP-AS-07 已补齐全阶段 heartbeat；对象存储 I/O 期间取消仍受请求超时约束；ART-03B-03 隔离与 DeathConfirmed 未验收。
 
 ## 6. 生产放行矩阵
 
