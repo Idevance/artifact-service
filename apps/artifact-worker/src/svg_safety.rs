@@ -279,7 +279,7 @@ fn is_safe_fragment(value: &str) -> bool {
     let value = value.trim();
     value.starts_with('#')
         && value.len() > 1
-        && !value.chars().any(char::is_whitespace)
+        && !value.chars().any(|character| character.is_whitespace())
 }
 
 fn is_safe_raster_data_uri(value: &str) -> bool {
