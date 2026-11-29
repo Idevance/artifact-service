@@ -52,8 +52,9 @@ Artifact Service 持久化的公开输入是：
 - 不改变 File Service 两阶段对象生命周期、真实 issuer/V11/G7、Worker OS/容器隔离与 DeathConfirmed 门禁。
 - 不批准生产执行面启用。
 
-## 5. 验收
+## 5. 验收结果
 
-- fmt、clippy、workspace tests（PostgreSQL 16）、release binaries、migration hash guard、Docker/Compose 全绿；
-- 新增 e7 真实 SeeCode CLI 渲染测试必须在 CI 通过；
-- PR 合并后以实际 main merge commit 更新 R2 follow-up。
+- CI run `46225689152`：fmt、clippy、workspace tests（PostgreSQL 16）、release API/Worker binaries、migration hash guard、Docker images 与 Compose 全部成功；
+- e7 真实 SeeCode CLI `render → export SVG` + SVG safety gate 通过；WP-AS-07 e6 慢上传租约测试也通过；
+- PR #21 已合并，main merge commit：`136e0ed8683e5238ca537d86b89fdecd5a5b2e0e`；
+- 本 WP 修复真实渲染输入契约，不构成 Worker 生产启用批准。
