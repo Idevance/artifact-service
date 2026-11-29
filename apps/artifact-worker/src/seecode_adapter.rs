@@ -299,10 +299,7 @@ fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value
     // whose export path performs outbound fetches and sends diagram characters
     // in the font subset query. Until runtime egress isolation is approved,
     // force system fonts even when callers omit options.
-    spec.insert(
-        "fonts".into(),
-        serde_json::Value::String("system".into()),
-    );
+    spec.insert("fonts".into(), serde_json::Value::String("system".into()));
     if let Some(options) = root.get("options") {
         let options = options
             .as_object()
