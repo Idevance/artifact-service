@@ -3,17 +3,17 @@
 > **审计结论：CHANGES REQUIRED / NOT APPROVED FOR PRODUCTION ENABLEMENT**
 >
 > 审计对象：`luqizheng/smark-artifact-service`
-> 基线：`main@b0eaa65ff45bae840f7842a78b31fb28e86f5add`（含 WP-AS-07 / PR #19、WP-AS-11 / PR #21 与 WP-AS-11.1 / PR #23）
+> 基线：`main@685adf709a002bfa92a665db9d81a479153afa93`（含 WP-AS-07 / PR #19、WP-AS-11 / PR #21、WP-AS-11.1 / PR #23 与 WP-AS-13 / PR #24）
 > 审计分支：`docs/wp-as-foundation-01-r2-current-main-audit`
 > 审计日期：2026-11-29
 > 范围：只读源码、Migration、部署、现有测试与实施报告审查；本报告不声称执行了生产环境验证、真实 LMMS 联调或本地全量测试。
 
 ## 1. 执行摘要
 
-WP-AS-05、WP-AS-06、WP-AS-07 与 WP-AS-11 已合并到当前主干。Artifact Service 已不再处于“Version API 全部 503 / GenerationJob 无执行器”的旧状态：
+WP-AS-05、WP-AS-06、WP-AS-07、WP-AS-11、WP-AS-11.1 与 WP-AS-13 的 SVG 静态检查切片已合并到当前主干。Artifact Service 已不再处于“Version API 全部 503 / GenerationJob 无执行器”的旧状态：
 
 - Version 路径已有 file-service 适配器：调用方先上传对象，再创建 pending Version；提交时下载对象并重算 SHA-256，再通过数据库事务写入 Output 并将 Version 转为 READY。
-- GenerationJob 创建路径已接入 AS-2 keyed-create；Worker 已有 SeeCode Adapter、执行轮询、SVG 安全检查、输出上传与 0006 单事务提交。
+- GenerationJob 创建路径已接入 AS-2 keyed-create；Worker 已有 SeeCode Adapter、执行轮询、parser-aware SVG XML/CSS 静态检查（policy v2）、输出上传与 0006 单事务提交。
 - Worker 使用独立数据库 DSN/角色；业务表写入经受控 SECURITY DEFINER 函数；API 委托验证在无 issuer 配置时保持全拒。
 - CI 已包含 fmt、clippy/build/test（PostgreSQL 16）、release binary build、migration hash guard、Docker image build 与 Compose 配置检查。
 
@@ -31,8 +31,8 @@ WP-AS-05、WP-AS-06、WP-AS-07 与 WP-AS-11 已合并到当前主干。Artifact 
 
 ### 2.1 基线
 
-- main SHA：`b0eaa65ff45bae840f7842a78b31fb28e86f5add`
-- 该基线包含 PR #17（WP-AS-06）、PR #19（WP-AS-07）、PR #20（状态同步）、PR #21（WP-AS-11）与 PR #23（WP-AS-11.1 字体外网请求关闭）。
+- main SHA：`685adf709a002bfa92a665db9d81a479153afa93`
+- 该基线包含 PR #17（WP-AS-06）、PR #19（WP-AS-07）、PR #20（状态同步）、PR #21（WP-AS-11）、PR #23（WP-AS-11.1 字体外网请求关闭）与 PR #24（WP-AS-13 SVG XML/CSS 静态检查）。
 - 本报告只把该 SHA 的文件内容作为源码审查依据；旧 PR #10/#13 的审计快照不作为当前实现证据。
 
 ### 2.2 审查文件
@@ -42,7 +42,7 @@ WP-AS-05、WP-AS-06、WP-AS-07 与 WP-AS-11 已合并到当前主干。Artifact 
 - Application / Infrastructure：`crates/artifact-application/src/service/worker.rs`、`crates/artifact-infrastructure/src/delegation/*`、`file_service/*`、`postgres/*`
 - 数据库：`migrations/0001_init.sql` 至 `0006_generation_output_commit.sql`、`migrations.sha256`、`deploy/db-roles.sql`
 - 部署与 CI：`Dockerfile`、`Dockerfile.worker`、`deploy/docker-compose*.yml`、`.github/workflows/ci.yml`
-- 既有证据：`WP-AS-05-IMPLEMENTATION-REPORT.md`、`WP-AS-06-IMPLEMENTATION-REPORT.md`、`ART-02-OPEN-ISSUES.md`、ART-03B-02/#4、DB-BLOCKER-01/#5、ART-03B-03/#6 设计草稿。
+- 既有证据：`WP-AS-05-IMPLEMENTATION-REPORT.md`、`WP-AS-06-IMPLEMENTATION-REPORT.md`、`WP-AS-13-IMPLEMENTATION-REPORT.md`、`ART-02-OPEN-ISSUES.md`、ART-03B-02/#4、DB-BLOCKER-01/#5、ART-03B-03/#6 设计草稿。
 
 ### 2.3 证据限制
 
@@ -125,18 +125,25 @@ WP-AS-07 将 heartbeat 生命周期延长至 render、upload、inspect、finaliz
 - 未 DeathConfirmed 前禁止读取输出、提交结果与清理目录；
 - 明确网络隔离、只读根文件系统、CPU/内存/PID/磁盘配额与节点故障监督。
 
-### R2-P1-03 — SVG 安全闸是手写静态扫描器，缺少解析器级保证
+### R2-P1-03 — SVG 安全闸仍缺浏览器差分验证
 
-**状态：OPEN / SECURITY REVIEW REQUIRED**
+**状态：PARTIAL / OPEN — WP-AS-13 静态解析切片已合并；浏览器差分仍是安全门禁**
 
-当前 `svg_safety.rs` 对 DOCTYPE、标签、属性、CSS style 块、外部引用、事件处理器等进行静态扫描，并已有针对 SeeCode 输出形态的测试。这是有价值的防线，但它不是浏览器等价 XML/CSS 解析器，也不等于完整 SVG sanitizer。当前策略名称 `svg-allowlist-1` 不应被解释为经过浏览器差分验证的完整安全净化。
+PR #24 / WP-AS-13 已把原先单纯字符串扫描升级为 parser-aware 静态检查：
+- 使用 roxmltree 0.21.2 解析 XML；DTD 明确禁用，输入上限 16 MiB、节点上限 100,000；
+- XML 解析先于旧扫描器；严格要求 SVG root namespace，按 expanded local name 检查元素与属性，拒绝 namespace switching、processing instruction、xml:base、事件属性与活动元素；
+- href 仅允许同文档片段，以及 image/feImage 上受限的 raster data URI；相对 URL、协议 URL 与未知 data MIME 拒绝；
+- CSS 检查覆盖 style/style block 与 URL-capable presentation attributes；注释先移除再扫描，CSS escape 与 active construct fail-closed；
+- sanitizer policy 从 `svg-allowlist-1` 升级为 `svg-allowlist-2`；真实 SeeCode e7 render/export 测试通过。
 
-**要求：**
-- 对 XML namespace、大小写/编码、畸形标签、实体、CSS escape/comment、data URI、外部引用等建立攻击语料；
-- 使用成熟解析器构建 allowlist AST，或提供有边界的解析器差分验证；
-- 用真实浏览器渲染测试验证无脚本执行、无外网请求、无 HTML 嵌入；
-- sanitizer 策略升级必须版本化，历史输出保留策略版本。
+**合并证据：** PR #24 merge commit `685adf709a002bfa92a665db9d81a479153afa93`；CI run `46228373432` 在 head `52176f0498a5f97836646fbfd28b1a7c466828e2` 上 fmt、clippy、PostgreSQL 16 全量测试、release API/Worker binaries、migration hash guard 与 Docker/Compose 全部通过。
 
+**剩余限制：** 这是 parser-aware static validation，不是 SVG DOM sanitizer/re-serializer；CSS 部分采用保守词法扫描，不是完整 CSS parser。当前仍没有 Chromium / Firefox / WebKit 浏览器差分证据，不能证明不同浏览器在 standalone SVG、img/embed、data URI、CSS 与 XML 边界上的行为完全一致。该 PR 不构成生产安全放行。
+
+**后续要求：**
+- 建立恶意 SVG corpus，覆盖 namespace、XML entity、CSS escape/comment、relative/data URI、script、foreignObject、processing instruction 与嵌入上下文；
+- 用 Chromium / Firefox / WebKit 分别测试 standalone、img 与 embed 加载，拦截并断言无外网请求、无脚本执行、无 HTML 嵌入；
+- 对浏览器差分发现的解析差异采取拒绝或规范化处理；策略升级继续版本化并保留历史策略版本。
 ### R2-P1-04 — 单 Worker 串行执行，容量/故障恢复语义未完成
 
 **状态：OPEN / SCALE & OPERATIONS**
@@ -194,7 +201,7 @@ R2 交付应同步修正文档状态：
 | Worker 全阶段租约监督 | PASS（WP-AS-07） | 保持 heartbeat 覆盖 render/upload/inspect/finalize/commit |
 | Worker OS/容器隔离 | BLOCKED | ART-03B-03 feasibility + 独立验收 |
 | Worker 字体外网请求 | CLOSED（WP-AS-11.1 / PR #23） | 默认 system fonts；API 与 Adapter 拒绝 google；e7 默认路径通过 |
-| SVG sanitizer | PARTIAL | 解析器级/浏览器差分验证 |
+| SVG sanitizer | PARTIAL（WP-AS-13 静态解析切片已合并，policy v2） | Chromium/Firefox/WebKit 浏览器差分验证与嵌入上下文测试 |
 | 输入 JSON Schema | PARTIAL | 版本化 schema 与双侧校验 |
 | Worker 容量与运维 | PARTIAL | 资源限制、指标、故障演练 |
 | CI | PRESENT | 当前基线 CI 全部完成且成功 |
@@ -207,10 +214,11 @@ R2 交付应同步修正文档状态：
 1. **WP-AS-08（P0）**：与 LMMS 协同完成 File Service 两阶段对象生命周期与孤儿回收协议。
 2. **WP-AS-09（P0）**：与 AI-PM / LMMS 联合完成 issuer、V11 撤销与 G7 联调。
 3. **WP-AS-10（P1）**：ART-03B-03 Linux runtime feasibility spike 与独立设计复审。
-4. **WP-AS-13（P1）**：SVG sanitizer 解析器/浏览器差分验证与输入 JSON Schema 冻结（原 R2 计划 WP-AS-11；WP-AS-11 已用于 envelope/真实 CLI）。
-5. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
+4. **WP-AS-13B（P1）**：在 WP-AS-13 / PR #24 parser-aware 静态检查基础上，完成 Chromium/Firefox/WebKit 浏览器差分与无脚本/无外网/无 HTML 嵌入验证。
+5. **WP-AS-14（P2）**：发布版本化 JSON Schema，并让 API admission 与 Worker 执行前使用同一版本校验。
+6. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
 
-依赖关系：WP-AS-10 与 WP-AS-13 可并行；WP-AS-08 需要 LMMS 侧协作；WP-AS-09 需要 AI-PM 与 LMMS 协作。WP-AS-08/09/10 是生产放行前置，不能由文档完成替代。
+依赖关系：WP-AS-10、WP-AS-13B 与 WP-AS-14 可并行；WP-AS-08 需要 LMMS 侧协作；WP-AS-09 需要 AI-PM 与 LMMS 协作。WP-AS-08/09/10 是生产放行前置，不能由文档完成替代。
 
 ## 8. R2 最终裁决
 
@@ -223,7 +231,7 @@ R2 交付应同步修正文档状态：
 
 - **R2-P1-01 Attempt heartbeat gap：已由 WP-AS-07 / PR #19 关闭。** Worker heartbeat 现在覆盖 render、upload、inspect、finalize 与 commit；新增 3 秒 lease + 4 秒 fake file-service upload 回归测试。CI 全绿，merge commit：`5b6581c0b3622c9dac1cce44f3d89214ed810465`。
 - 取消请求在对象存储 I/O 中仍需等待当前 HTTP 请求返回；这不是强制中断，需依赖后续 LMMS 幂等临时对象协议解决。
-- R2-P0-01、R2-P0-02、R2-P1-02、R2-P1-03、R2-P1-04 与 R2-P2 findings 仍保持未关闭，生产放行裁决不变。
+- R2-P1-03 已由 WP-AS-13 / PR #24 完成 parser-aware 静态检查切片，但浏览器差分仍未完成，保持 PARTIAL / OPEN；R2-P2-01 输入 JSON Schema 仍 OPEN。R2-P0-01、R2-P0-02、R2-P1-02、R2-P1-04 与其他 R2-P2 findings 仍未关闭，生产放行裁决不变。
 
 
 ## 10. R2 后续关闭记录 — WP-AS-11（2026-11-29）
@@ -251,4 +259,4 @@ R2 基线之后追加发现 **R2-P0-03 — SeeCode envelope / CLI spec shape mis
 
 ## 12. 工作包编号修订
 
-R2 原计划将 **WP-AS-11** 用于 SVG sanitizer / 输入 schema hardening；实际 WP-AS-11 已用于 envelope 编译与真实 CLI 验证。为避免编号冲突，未完成的 sanitizer / schema hardening 后续统一编号为 **WP-AS-13**。WP-AS-11.1（PR #23）已关闭 Worker Google Fonts 外网请求路径；它不代表整个 runtime egress isolation 已完成。
+R2 原计划将 **WP-AS-11** 用于 SVG sanitizer / 输入 schema hardening；实际 WP-AS-11 已用于 envelope 编译与真实 CLI 验证。后续 **WP-AS-13 / PR #24** 已完成 parser-aware SVG XML/CSS 静态检查切片；浏览器差分后续编号为 **WP-AS-13B**，版本化 API/Worker JSON Schema 编号为 **WP-AS-14**。WP-AS-11.1（PR #23）已关闭 Worker Google Fonts 外网请求路径；它不代表整个 runtime egress isolation 已完成。
