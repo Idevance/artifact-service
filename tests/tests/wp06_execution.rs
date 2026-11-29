@@ -21,7 +21,7 @@ use artifact_infrastructure::file_service::service_jwt::ServiceJwtMinter;
 use artifact_infrastructure::file_service::storage::{FileServiceConfig, FileServiceStorage};
 use artifact_infrastructure::postgres::PgWorkerCoordination;
 use artifact_worker::execute::Executor;
-use artifact_worker::seecode_adapter::{GeneratorAdapter, SeeCodeAdapter, SEECODE_ADAPTER_VERSION};
+use artifact_worker::seecode_adapter::{GeneratorAdapter, SEECODE_ADAPTER_VERSION, SeeCodeAdapter};
 use async_trait::async_trait;
 use axum::{
     Router,
@@ -384,7 +384,6 @@ async fn e4_rejected_input_fails_without_retry(pool: sqlx::PgPool) {
     assert_eq!(error_code.as_deref(), Some("INPUT_REJECTED"));
 }
 
-
 #[tokio::test]
 async fn e7_real_seecode_cli_renders_public_input_envelope() {
     let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -411,7 +410,11 @@ async fn e7_real_seecode_cli_renders_public_input_envelope() {
         .await
         .expect("real vendored SeeCode CLI must render the public envelope");
     let svg = String::from_utf8(svg).expect("SVG must be UTF-8");
-    assert!(svg.contains("<svg"), "expected SVG output, got: {}", svg.chars().take(500).collect::<String>());
+    assert!(
+        svg.contains("<svg"),
+        "expected SVG output, got: {}",
+        svg.chars().take(500).collect::<String>()
+    );
     assert!(svg.contains("Real CLI envelope smoke"));
 }
 
