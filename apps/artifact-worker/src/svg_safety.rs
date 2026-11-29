@@ -935,6 +935,12 @@ mod tests {
     }
 
     #[test]
+    fn css_comment_cannot_split_external_url_token() {
+        let svg = r#"<svg><style>.a{fill:u/**/rl(https://evil.example/a.svg)}</style></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
+    }
+
+    #[test]
     fn xml_entity_encoded_css_url_is_rejected_after_decode() {
         let svg = r#"<svg><style>.a{fill:url(&#x68;ttps://evil.example/a.svg)}</style></svg>"#;
         assert!(
