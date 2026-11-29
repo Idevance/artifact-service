@@ -432,7 +432,8 @@ fn strip_css_comments(css: &str) -> Option<String> {
 
         if bytes[cursor] == b'/' && bytes.get(cursor + 1) == Some(&b'*') {
             cursor += 2;
-            while cursor + 1 < bytes.len() && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/') {
+            while cursor + 1 < bytes.len() && !(bytes[cursor] == b'*' && bytes[cursor + 1] == b'/')
+            {
                 cursor += 1;
             }
             if cursor + 1 >= bytes.len() {
