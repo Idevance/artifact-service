@@ -415,7 +415,7 @@ pub async fn set_current_version(
     Ok(etag_response(StatusCode::OK, &dto))
 }
 
-// ── Version 会话（P0 阻断 → 503 STORAGE_UNAVAILABLE） ─────────────────
+// ── Version 会话（WP-AS-05 file-service 近似协议；完整 finalize 仍待 LMMS） ──
 
 pub async fn create_version_session(
     State(state): State<AppState>,
@@ -615,7 +615,7 @@ pub async fn remove_reference(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ── GenerationJobs（Adapter 未实现 → 503 GENERATOR_UNAVAILABLE） ──────
+// ── GenerationJobs（AS-2 创建；Worker 执行面按配置启用，生产门禁仍关闭） ──
 
 pub async fn request_generation(
     State(state): State<AppState>,
