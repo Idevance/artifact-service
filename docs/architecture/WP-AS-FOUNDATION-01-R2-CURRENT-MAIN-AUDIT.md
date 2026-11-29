@@ -104,8 +104,6 @@ WP-AS-05 与 WP-AS-06 已合并到当前主干。Artifact Service 已不再处�
 
 ### R2-P1-01 — Attempt heartbeat 生命周期监督
 
-**状态：CLOSED**
-
 **状态：CLOSED by WP-AS-07 / PR #19**
 
 WP-AS-07 将 heartbeat 生命周期延长至 render、upload、inspect、finalize 与 commit；新增 e6 回归测试以 3 秒 lease + 4 秒 fake upload 验证慢上传期间仍持续续租。CI run #222 全绿，merge commit：`5b6581c0b3622c9dac1cce44f3d89214ed810465`。后续 PR #20 / #21 未回退该实现。
@@ -208,8 +206,8 @@ R2 交付应同步修正文档状态：
 1. **WP-AS-08（P0）**：与 LMMS 协同完成 File Service 两阶段对象生命周期与孤儿回收协议。
 2. **WP-AS-09（P0）**：与 AI-PM / LMMS 联合完成 issuer、V11 撤销与 G7 联调。
 3. **WP-AS-10（P1）**：ART-03B-03 Linux runtime feasibility spike 与独立设计复审。
-4. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
-5. **WP-AS-13（P1）**：SVG sanitizer 解析器/浏览器差分验证与输入 JSON Schema 冻结（原 R2 计划 WP-AS-11；WP-AS-11 已用于 envelope/真实 CLI）。
+4. **WP-AS-13（P1）**：SVG sanitizer 解析器/浏览器差分验证与输入 JSON Schema 冻结（原 R2 计划 WP-AS-11；WP-AS-11 已用于 envelope/真实 CLI）。
+5. **WP-AS-12（P2）**：容量、可观测性与供应链发布门禁。
 
 依赖关系：WP-AS-10 与 WP-AS-13 可并行；WP-AS-08 需要 LMMS 侧协作；WP-AS-09 需要 AI-PM 与 LMMS 协作。WP-AS-08/09/10 是生产放行前置，不能由文档完成替代。
 
