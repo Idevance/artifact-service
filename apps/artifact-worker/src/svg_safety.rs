@@ -881,6 +881,70 @@ mod tests {
     }
 
     #[test]
+    fn namespace_prefixed_script_is_rejected() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:evil="http://www.w3.org/2000/svg"><evil:script>alert(1)</evil:script></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_SCRIPT"));
+    }
+
+    #[test]
+    fn entity_encoded_external_href_is_rejected_after_xml_decode() {
+        let svg = r#"<svg><image href="&#x68;ttps://evil.example/image.png"/></svg>"#;
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
+    }
+
+    #[test]
+    fn relative_resource_reference_is_rejected() {
+        let svg = r#"<svg><image href="images/pixel.png"/></svg>"#;
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
+    }
+
+    #[test]
+    fn xml_stylesheet_processing_instruction_is_rejected() {
+        let svg = r#"<?xml-stylesheet href="https://evil.example/style.css"?><svg/>"#;
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_PROCESSING_INSTRUCTION")
+        );
+    }
+
+    #[test]
+    fn css_escaped_external_url_is_rejected() {
+        let svg = r#"<svg><style>.a{fill:url(\68 ttps://evil.example/a.svg)}</style></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_CSS_ACTIVE"));
+    }
+
+    #[test]
+    fn xml_entity_encoded_css_url_is_rejected_after_decode() {
+        let svg = r#"<svg><style>.a{fill:url(&#x68;ttps://evil.example/a.svg)}</style></svg>"#;
+        assert!(
+            inspect_svg(svg)
+                .codes()
+                .contains("S_SVG_EXTERNAL_REFERENCE")
+        );
+    }
+
+    #[test]
+    fn xml_base_attribute_is_rejected() {
+        let svg = r#"<svg xml:base="https://evil.example/" xmlns:xml="http://www.w3.org/XML/1998/namespace"><use href="#local"/></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_NAMESPACE"));
+    }
+
+    #[test]
+    fn non_svg_root_namespace_is_rejected() {
+        let svg = r#"<svg xmlns="http://www.w3.org/1999/xhtml"><text>x</text></svg>"#;
+        assert!(inspect_svg(svg).codes().contains("S_SVG_ROOT_INVALID"));
+    }
+
+    #[test]
     fn summary_lists_codes() {
         let report = inspect_svg(r#"<svg><script>x</script></svg>"#);
         let summary = report.summary();
