@@ -119,7 +119,7 @@ bash scripts/release.sh sdk         # 只发 SDK（images 同理）
 ```
 
 前置条件：
-- Harbor 项目 `smark` 已创建，且 docker 账号对它有权限（`docker login zhcoder-docker-registry.com:8000`）；项目名可用 `RELEASE_REPO` 覆盖。
+- Harbor 项目 `cognivance` 已创建（`RELEASE_REPO` 的默认值），且 docker 账号对它有权限（`docker login zhcoder-docker-registry.com:8000`）；项目名可用 `RELEASE_REPO` 覆盖。
 - kellnr 令牌：`CARGO_REGISTRIES_KELLNR_TOKEN`，或先 `cargo login --registry kellnr`。
 - 工作区干净：发布内容必须对应一个提交。
 
