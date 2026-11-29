@@ -32,7 +32,7 @@ pub const SEECODE_ADAPTER_VERSION: &str = "svg-as-1";
 /// generator_id（注册表 seed）。
 pub const SEECODE_GENERATOR_ID: &str = "seecode";
 
-/// diagram.type 合法清单（与 vendored schemas 目录 1:1，单测锁定）。
+/// diagram.type 合法清单（与 vendored types.mjs 的 TYPES + ALIASES 对齐，单测锁定）。
 pub const DIAGRAM_TYPES: &[&str] = &[
     "architecture",
     "architecture-delta",
