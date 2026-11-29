@@ -503,6 +503,7 @@ mod tests {
             .join("../../tools/seecode/scripts/lib/types.mjs");
         let source = std::fs::read_to_string(&registry)
             .unwrap_or_else(|e| panic!("vendored type registry {} must exist: {e}", registry.display()));
+        assert_eq!(DIAGRAM_TYPES.len(), 60, "TYPES + ALIASES count changed");
         for slug in DIAGRAM_TYPES {
             let present = source.contains(&format!("{slug}:"))
                 || source.contains(&format!("'{slug}':"))
