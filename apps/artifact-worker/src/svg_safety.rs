@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 
 /// sanitizer 策略版本（写入 Output manifest，A3A-07 §6.2 可审计要求）。
 /// 规则集变更（允许/禁止清单调整）时递增。
-pub const SANITIZER_POLICY_VERSION: &str = "svg-allowlist-1";
+pub const SANITIZER_POLICY_VERSION: &str = "svg-allowlist-2";
 
 /// 一条静态化违规。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -126,8 +126,279 @@ pub fn inspect_svg(svg: &str) -> SvgSafetyReport {
     check_doctype(svg, &mut report);
     check_tags(svg, &mut report);
     check_style_blocks(svg, &mut report);
+    check_xml_semantics(svg, &mut report);
 
     report
+}
+
+const SVG_NS: &str = "http://www.w3.org/2000/svg";
+const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
+const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+
+/// 使用 XML parser 检查浏览器实际解析后的元素、namespace、attribute 与 CSS。
+///
+/// 旧扫描器保留为快速的历史规则集；本函数补齐其无法正确处理的 XML namespace、
+/// entity expansion、processing instruction、相对 URL 与 CSS escape/comment。
+fn check_xml_semantics(svg: &str, report: &mut SvgSafetyReport) {
+    let document = match roxmltree::Document::parse(svg) {
+        Ok(document) => document,
+        Err(_) => {
+            push_unique(
+                report,
+                "S_SVG_XML_INVALID",
+                "document",
+                "SVG 必须是格式正确且不含 DTD 的 XML 文档".to_string(),
+            );
+            return;
+        }
+    };
+
+    let root = document.root_element();
+    let root_name = root.tag_name();
+    let root_namespace = root_name.namespace();
+    if root_name.name() != "svg"
+        || root_namespace.is_some_and(|namespace| namespace != SVG_NS)
+    {
+        push_unique(
+            report,
+            "S_SVG_ROOT_INVALID",
+            "document",
+            "SVG 根元素必须是 svg，且只能使用 SVG namespace".to_string(),
+        );
+    }
+
+    let mut element_index = 0usize;
+    let mut style_index = 0usize;
+    for node in document.descendants() {
+        if node.is_pi() {
+            push_unique(
+                report,
+                "S_SVG_PROCESSING_INSTRUCTION",
+                "document",
+                "SVG 不得包含 processing instruction（包括 xml-stylesheet）".to_string(),
+            );
+            continue;
+        }
+        if !node.is_element() {
+            continue;
+        }
+
+        element_index += 1;
+        let tag = node.tag_name();
+        let element_name = tag.name().to_ascii_lowercase();
+        let at = format!("tag[{element_index}]");
+
+        if tag.namespace() != root_namespace {
+            push_unique(
+                report,
+                "S_SVG_NAMESPACE",
+                at.clone(),
+                "SVG 元素不得切换到其他 XML namespace".to_string(),
+            );
+        }
+
+        for (forbidden, code, message) in FORBIDDEN_ELEMENTS {
+            if element_name == *forbidden {
+                push_unique(report, code, at.clone(), message.to_string());
+                break;
+            }
+        }
+
+        for attribute in node.attributes() {
+            let attribute_name = attribute.name().to_ascii_lowercase();
+            let namespace = attribute.namespace();
+
+            let namespace_allowed = match namespace {
+                None => attribute_name == "xmlns" || true,
+                Some(XLINK_NS) => attribute_name == "href",
+                Some(XML_NS) => matches!(attribute_name.as_str(), "space" | "lang" | "id"),
+                Some(roxmltree::NS_XMLNS_URI) => true,
+                _ => false,
+            };
+            if !namespace_allowed {
+                push_unique(
+                    report,
+                    "S_SVG_NAMESPACE",
+                    at.clone(),
+                    "SVG attribute 使用了未允许的 XML namespace（包括 xml:base）".to_string(),
+                );
+            }
+
+            if attribute_name.starts_with("on") {
+                push_unique(
+                    report,
+                    "S_SVG_EVENT_ATTRIBUTE",
+                    at.clone(),
+                    format!("标签 {element_name} 含事件属性"),
+                );
+            }
+
+            if attribute_name == "href" {
+                let value = attribute.value();
+                let safe_fragment = is_safe_fragment(value);
+                let safe_image = matches!(element_name.as_str(), "image" | "feimage")
+                    && is_safe_raster_data_uri(value);
+                if !safe_fragment && !safe_image {
+                    push_unique(
+                        report,
+                        "S_SVG_EXTERNAL_REFERENCE",
+                        at.clone(),
+                        "href 只允许同文档片段或内嵌 raster image data URI".to_string(),
+                    );
+                }
+            } else if matches!(attribute_name.as_str(), "src" | "poster") {
+                push_unique(
+                    report,
+                    "S_SVG_EXTERNAL_REFERENCE",
+                    at.clone(),
+                    "SVG 不允许 src/poster 资源引用属性".to_string(),
+                );
+            } else if attribute_name == "style" {
+                check_css_semantics(
+                    attribute.value(),
+                    at.clone(),
+                    report,
+                );
+            }
+        }
+
+        if element_name == "style" {
+            style_index += 1;
+            let css = node
+                .children()
+                .filter(|child| child.is_text())
+                .filter_map(|child| child.text())
+                .collect::<String>();
+            check_css_semantics(&css, format!("style[{style_index}]"), report);
+        }
+    }
+}
+
+fn is_safe_fragment(value: &str) -> bool {
+    let value = value.trim();
+    value.starts_with('#')
+        && value.len() > 1
+        && !value.chars().any(char::is_whitespace)
+}
+
+fn is_safe_raster_data_uri(value: &str) -> bool {
+    let value = value.trim().to_ascii_lowercase();
+    [
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/gif;base64,",
+        "data:image/webp;base64,",
+        "data:image/avif;base64,",
+    ]
+    .iter()
+    .any(|prefix| value.starts_with(prefix))
+}
+
+fn is_safe_font_data_uri(value: &str) -> bool {
+    let value = value.trim().to_ascii_lowercase();
+    [
+        "data:font/woff2;base64,",
+        "data:font/woff;base64,",
+        "data:font/ttf;base64,",
+        "data:font/otf;base64,",
+        "data:application/font-woff;base64,",
+        "data:application/vnd.ms-fontobject;base64,",
+    ]
+    .iter()
+    .any(|prefix| value.starts_with(prefix))
+}
+
+fn check_css_semantics(css: &str, at: String, report: &mut SvgSafetyReport) {
+    let lower = css.to_ascii_lowercase();
+    if css.contains('\\')
+        || css.contains("/*")
+        || css.contains("*/")
+        || lower.contains("@import")
+        || lower.contains("expression(")
+        || lower.contains("javascript:")
+        || lower.contains("behavior:")
+        || lower.contains("-moz-binding")
+    {
+        push_unique(
+            report,
+            "S_SVG_CSS_ACTIVE",
+            at.clone(),
+            "CSS escape、comment、@import 或 active CSS 构造不允许".to_string(),
+        );
+    }
+
+    for target in find_css_urls_case_insensitive(css) {
+        let safe = is_safe_fragment(&target)
+            || is_safe_raster_data_uri(&target)
+            || is_safe_font_data_uri(&target);
+        if !safe {
+            push_unique(
+                report,
+                "S_SVG_EXTERNAL_REFERENCE",
+                at.clone(),
+                "CSS url() 只允许同文档片段或受限内嵌 data URI".to_string(),
+            );
+        }
+    }
+}
+
+/// 从 CSS token 流中提取 url()，跳过普通字符串，且不接受转义/注释绕过。
+fn find_css_urls_case_insensitive(css: &str) -> Vec<String> {
+    let bytes = css.as_bytes();
+    let lower = css.to_ascii_lowercase();
+    let mut urls = Vec::new();
+    let mut cursor = 0usize;
+
+    while cursor < bytes.len() {
+        if matches!(bytes[cursor], b'\\'' | b'"') {
+            let quote = bytes[cursor];
+            cursor += 1;
+            while cursor < bytes.len() && bytes[cursor] != quote {
+                cursor += 1;
+            }
+            cursor = (cursor + 1).min(bytes.len());
+            continue;
+        }
+
+        if cursor + 4 <= bytes.len()
+            && lower.as_bytes()[cursor..cursor + 4].eq_ignore_ascii_case(b"url(")
+            && (cursor == 0
+                || !(bytes[cursor - 1].is_ascii_alphanumeric()
+                    || matches!(bytes[cursor - 1], b'_' | b'-')))
+        {
+            let start = cursor + 4;
+            let mut end = start;
+            let mut quote = None;
+            while end < bytes.len() {
+                match (quote, bytes[end]) {
+                    (Some(current), byte) if byte == current => quote = None,
+                    (None, b'\\'' | b'"') => quote = Some(bytes[end]),
+                    (None, b')') => break,
+                    _ => {}
+                }
+                end += 1;
+            }
+            if end >= bytes.len() {
+                urls.push(String::new());
+                break;
+            }
+
+            let mut target = css[start..end].trim();
+            if target.len() >= 2 {
+                let first = target.as_bytes()[0];
+                let last = target.as_bytes()[target.len() - 1];
+                if (first == b'\\'' && last == b'\\'') || (first == b'"' && last == b'"') {
+                    target = &target[1..target.len() - 1];
+                }
+            }
+            urls.push(target.trim().to_string());
+            cursor = end + 1;
+            continue;
+        }
+        cursor += 1;
+    }
+
+    urls
 }
 
 /// 扫描 `<style>…</style>` 内容块。
@@ -451,6 +722,23 @@ fn is_external(value: &str) -> bool {
     EXTERNAL_SCHEMES
         .iter()
         .any(|scheme| lower.starts_with(scheme))
+}
+
+fn push_unique(
+    report: &mut SvgSafetyReport,
+    code: &str,
+    at: impl Into<String>,
+    message: String,
+) {
+    let at = at.into();
+    if report
+        .violations
+        .iter()
+        .any(|violation| violation.code == code && violation.at == at)
+    {
+        return;
+    }
+    push(report, code, at, message);
 }
 
 fn push(report: &mut SvgSafetyReport, code: &str, at: impl Into<String>, message: String) {
