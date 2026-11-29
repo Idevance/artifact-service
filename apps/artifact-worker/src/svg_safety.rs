@@ -171,6 +171,9 @@ const CSS_URL_ATTRIBUTES: &[&str] = &[
     "marker-end",
     "cursor",
     "color-profile",
+    "shape-inside",
+    "offset-path",
+    "motion-path",
 ];
 
 /// 使用 XML parser 检查浏览器实际解析后的元素、namespace、attribute 与 CSS。
