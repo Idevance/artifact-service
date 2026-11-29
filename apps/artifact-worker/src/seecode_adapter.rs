@@ -189,6 +189,106 @@ fn map_sandbox_error(error: SandboxError) -> AdapterError {
     }
 }
 
+/// 将 Artifact Service 的公开输入 envelope 编译为 SeeCode CLI spec。
+///
+/// API 持久化的是 {schema, schema_version, diagram, options, provenance}；
+/// SeeCode CLI 只接受根级 {type, title, nodes, edges, ...}。只把 diagram
+/// 作为 spec 主体，并把公开 options 映射到 SeeCode common schema；provenance
+/// 仅用于追溯，绝不进入渲染器。
+fn compile_input_envelope(input: &serde_json::Value) -> Result<serde_json::Value, AdapterError> {
+    let root = input
+        .as_object()
+        .ok_or_else(|| AdapterError::Rejected("input envelope must be an object".into()))?;
+
+    const ALLOWED_FIELDS: &[&str] = &[
+        "schema",
+        "schema_version",
+        "diagram",
+        "options",
+        "provenance",
+    ];
+    if root.keys().any(|key| !ALLOWED_FIELDS.contains(&key.as_str())) {
+        return Err(AdapterError::Rejected(
+            "input envelope contains an unsupported field".into(),
+        ));
+    }
+    if root.get("schema").and_then(serde_json::Value::as_str)
+        != Some("smark.seecode.input")
+    {
+        return Err(AdapterError::Rejected(
+            "input schema must be smark.seecode.input".into(),
+        ));
+    }
+    if root.get("schema_version").and_then(serde_json::Value::as_str) != Some("1") {
+        return Err(AdapterError::Rejected(
+            "unsupported input schema version".into(),
+        ));
+    }
+
+    let diagram = root
+        .get("diagram")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| AdapterError::Rejected("input.diagram must be an object".into()))?;
+    let diagram_type = diagram
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    if !DIAGRAM_TYPES.contains(&diagram_type) {
+        return Err(AdapterError::Rejected(format!(
+            "diagram.type '{diagram_type}' is not a supported SeeCode type"
+        )));
+    }
+
+    if let Some(provenance) = root.get("provenance") {
+        if !provenance.is_object() {
+            return Err(AdapterError::Rejected(
+                "input.provenance must be an object when present".into(),
+            ));
+        }
+    }
+
+    let mut spec = diagram.clone();
+    if let Some(options) = root.get("options") {
+        let options = options
+            .as_object()
+            .ok_or_else(|| AdapterError::Rejected("input.options must be an object".into()))?;
+        for (key, value) in options {
+            match key.as_str() {
+                "theme" => {
+                    let theme = value.as_str().ok_or_else(|| {
+                        AdapterError::Rejected("input.options.theme must be a string".into())
+                    })?;
+                    if !matches!(theme, "light" | "dark" | "terminal") {
+                        return Err(AdapterError::Rejected(
+                            "input.options.theme must be light, dark, or terminal".into(),
+                        ));
+                    }
+                    // 顶层 options 是 envelope 级渲染策略，优先于 diagram 内的 common field。
+                    spec.insert("skin".into(), serde_json::Value::String(theme.into()));
+                }
+                "font_mode" => {
+                    let font_mode = value.as_str().ok_or_else(|| {
+                        AdapterError::Rejected("input.options.font_mode must be a string".into())
+                    })?;
+                    if !matches!(font_mode, "system" | "google") {
+                        return Err(AdapterError::Rejected(
+                            "input.options.font_mode must be system or google".into(),
+                        ));
+                    }
+                    spec.insert("fonts".into(), serde_json::Value::String(font_mode.into()));
+                }
+                _ => {
+                    return Err(AdapterError::Rejected(format!(
+                        "unsupported input option '{key}'"
+                    )));
+                }
+            }
+        }
+    }
+
+    Ok(serde_json::Value::Object(spec))
+}
+
 #[async_trait::async_trait]
 impl GeneratorAdapter for SeeCodeAdapter {
     fn generator_id(&self) -> &'static str {
@@ -200,17 +300,8 @@ impl GeneratorAdapter for SeeCodeAdapter {
     }
 
     async fn render(&self, input: &serde_json::Value) -> Result<Vec<u8>, AdapterError> {
-        // 输入契约：diagram.type 必须在 vendored schema 清单内（A3A-22）。
-        let diagram_type = input
-            .get("diagram")
-            .and_then(|d| d.get("type"))
-            .and_then(|t| t.as_str())
-            .unwrap_or_default();
-        if !DIAGRAM_TYPES.contains(&diagram_type) {
-            return Err(AdapterError::Rejected(format!(
-                "diagram.type '{diagram_type}' is not a supported SeeCode type"
-            )));
-        }
+        // 将持久化 envelope 编译为 CLI 根级 spec；schema/provenance 不传给渲染器。
+        let spec = compile_input_envelope(input)?;
 
         let workdir = std::env::temp_dir()
             .join("artifact-worker-seecode")
@@ -220,7 +311,7 @@ impl GeneratorAdapter for SeeCodeAdapter {
         })?;
 
         // 结果在 return 前读走；workdir 由本函数负责清理
-        let result = self.render_two_steps(&workdir, input).await;
+        let result = self.render_two_steps(&workdir, &spec).await;
         let _ = std::fs::remove_dir_all(&workdir);
         result
     }
@@ -306,6 +397,47 @@ mod tests {
     fn failed_cli_output_yields_none() {
         let stdout = br#"{"ok":false,"problems":[{"code":"E_SPEC","at":"nodes[0]"}]}"#;
         assert_eq!(parse_out_path(stdout), None);
+    }
+
+    #[test]
+    fn input_envelope_compiles_to_root_level_seecode_spec() {
+        let input = serde_json::json!({
+            "schema": "smark.seecode.input",
+            "schema_version": "1",
+            "diagram": {
+                "type": "architecture",
+                "title": "Envelope compilation",
+                "nodes": [{"id": "api", "label": "API"}],
+                "edges": []
+            },
+            "options": {"theme": "dark", "font_mode": "system"},
+            "provenance": {"source_system": "test", "source_schema": "fixture/1"}
+        });
+
+        let spec = compile_input_envelope(&input).expect("valid envelope");
+        assert_eq!(spec["type"], "architecture");
+        assert_eq!(spec["title"], "Envelope compilation");
+        assert_eq!(spec["skin"], "dark");
+        assert_eq!(spec["fonts"], "system");
+        assert!(spec.get("schema").is_none());
+        assert!(spec.get("schema_version").is_none());
+        assert!(spec.get("diagram").is_none());
+        assert!(spec.get("options").is_none());
+        assert!(spec.get("provenance").is_none());
+    }
+
+    #[test]
+    fn unsupported_envelope_options_are_rejected() {
+        let input = serde_json::json!({
+            "schema": "smark.seecode.input",
+            "schema_version": "1",
+            "diagram": {"type": "architecture", "nodes": []},
+            "options": {"arbitrary_cli_flag": true}
+        });
+        assert!(matches!(
+            compile_input_envelope(&input),
+            Err(AdapterError::Rejected(_))
+        ));
     }
 
     #[test]
