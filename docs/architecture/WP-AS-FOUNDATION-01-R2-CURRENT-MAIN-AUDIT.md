@@ -6,7 +6,7 @@
 > 基线：`main@685adf709a002bfa92a665db9d81a479153afa93`（含 WP-AS-07 / PR #19、WP-AS-11 / PR #21、WP-AS-11.1 / PR #23 与 WP-AS-13 / PR #24）
 > 审计分支：`docs/wp-as-foundation-01-r2-current-main-audit`
 > 审计日期：2026-11-29
-> 范围：只读源码、Migration、部署、现有测试与实施报告审查；本报告不声称执行了生产环境验证、真实 LMMS 联调或本地全量测试。
+> 范围：本次为 PR #24 / WP-AS-13 的增量独立复核与状态同步；R2 其他 findings 沿用此前 `main@b0eaa65` 的源码审查结论，并非在 `685adf7` 上重新逐文件审计。本报告不声称执行了生产环境验证、真实 LMMS 联调或本地全量测试。
 
 ## 1. 执行摘要
 
@@ -33,7 +33,7 @@ WP-AS-05、WP-AS-06、WP-AS-07、WP-AS-11、WP-AS-11.1 与 WP-AS-13 的 SVG 静�
 
 - main SHA：`685adf709a002bfa92a665db9d81a479153afa93`
 - 该基线包含 PR #17（WP-AS-06）、PR #19（WP-AS-07）、PR #20（状态同步）、PR #21（WP-AS-11）、PR #23（WP-AS-11.1 字体外网请求关闭）与 PR #24（WP-AS-13 SVG XML/CSS 静态检查）。
-- 本报告只把该 SHA 的文件内容作为源码审查依据；旧 PR #10/#13 的审计快照不作为当前实现证据。
+- 此 SHA 是本次状态同步的当前主干基线；R2 既有 findings 的完整源码审查基线为 `b0eaa65ff45bae840f7842a78b31fb28e86f5add`。本次仅对 PR #24 / WP-AS-13 的新增代码与 CI 证据进行独立复核；其他 findings 沿用既有结论，后续如相关代码变化再逐项复审。旧 PR #10/#13 的审计快照不作为当前实现证据。
 
 ### 2.2 审查文件
 
@@ -46,7 +46,7 @@ WP-AS-05、WP-AS-06、WP-AS-07、WP-AS-11、WP-AS-11.1 与 WP-AS-13 的 SVG 静�
 
 ### 2.3 证据限制
 
-本轮是 GitHub 源码级独立审查，不具有生产数据库、真实 file-service/token-service、AI-PM issuer、运行中的 Worker 主机或 Linux container runtime 的访问权。因此：
+本次增量审查是 GitHub 源码与 CI 证据复核，不具有生产数据库、真实 file-service/token-service、AI-PM issuer、运行中的 Worker 主机或 Linux container runtime 的访问权；除 PR #24 涉及的 SVG 路径外，不把本次状态同步描述为对所有主干代码的重新审计。因此：
 - 不将实现报告中的本地测试声明冒充本轮复测；
 - 不把 Fake LMMS / FakeRenderer E2E 等同于真实跨服务联调；
 - 不把 CI 当前正在运行的检查提前标为成功；
