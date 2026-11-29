@@ -1,9 +1,9 @@
-//! 业务端点 handler：Artifact 元数据（已实现）、Version 会话（P0 阻断）、
-//! Reference（已实现）、GenerationJob（Adapter 未实现 → 503）。
+//! 业务端点 handler：Artifact 元数据、Version 会话（file-service 近似协议）、
+//! Reference、GenerationJob 创建（AS-2）与 SeeCode Worker 执行链路。
+//! 生产门禁仍包括真实 issuer/V11/G7、完整对象 finalize 协议与 Worker runtime isolation。
 //!
 //! 所有业务端点必须通过 `Scoped`/`Authed` 提取器：无有效委托 → 401，
 //! 范围不符 → 403；没有未授权默认放行的路径。
-
 use artifact_contract::{
     CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest,
     CreateVersionSessionRequest, ErrorEnvelope, ListArtifactsQuery, SetCurrentVersionRequest,
