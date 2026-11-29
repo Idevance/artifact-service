@@ -116,3 +116,10 @@ AS 主要功能（Artifact/Version 持久化、References、GenerationJob 创建
 Worker 协调与恢复、委托验证 default-deny）全部就绪；剩余为跨服务前置
 （AI-PM 签发侧阶段 0/1、V11 撤销接线、G7 联调）与增强批次（ART-03B-03、
 jsonschema、事件通知、指标）。
+
+
+## 13. 后续独立复核修正（WP-AS-11 / 2026-11-29）
+
+WP-AS-06 原实现中，Adapter 读取了 `input.diagram.type`，但把整个 `smark.seecode.input` envelope 原样交给 CLI；SeeCode `renderSpec()` 实际要求根级 `spec.type`。此外，初版 `DIAGRAM_TYPES` 从 schema 文件名生成，并不等同于 CLI 的 `TYPES + ALIASES`。因此原 FakeRenderer E2E 不能证明真实 CLI 链路可用。
+
+该问题已由 [WP-AS-11](WP-AS-11-IMPLEMENTATION-REPORT.md) / PR #21 修复：Adapter 编译 envelope、映射 options、按 CLI 注册表锁定 60 个 type slug，并在 CI Node 20 环境增加真实 CLI render/export SVG + SVG safety e7。该修正不改变本报告记录的 WP-AS-06 历史交付事实，但应以 WP-AS-11 的测试证据作为真实 CLI 可用性依据。
