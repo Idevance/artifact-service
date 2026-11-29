@@ -179,7 +179,7 @@ pub fn validate_job_input_envelope(
         for (key, value) in render_options {
             match key.as_str() {
                 "theme" if matches!(value.as_str(), Some("light" | "dark" | "terminal")) => {}
-                "font_mode" if matches!(value.as_str(), Some("system" | "google")) => {}
+                "font_mode" if matches!(value.as_str(), Some("system")) => {}
                 "theme" => return Err(err("INVALID_ENVELOPE", "input.options.theme")),
                 "font_mode" => return Err(err("INVALID_ENVELOPE", "input.options.font_mode")),
                 _ => return Err(err("UNKNOWN_FIELD", "input.options")),
@@ -534,6 +534,10 @@ mod tests {
         let mut bad_theme = envelope(json!([]), json!([]));
         bad_theme["options"] = json!({"theme": "auto"});
         assert_eq!(rejected(&bad_theme).field, "input.options.theme");
+
+        let mut external_fonts = envelope(json!([]), json!([]));
+        external_fonts["options"] = json!({"font_mode": "google"});
+        assert_eq!(rejected(&external_fonts).field, "input.options.font_mode");
 
         let mut bad_provenance = envelope(json!([]), json!([]));
         bad_provenance["provenance"] = json!({"unexpected": "must-not-pass"});
