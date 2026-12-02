@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::render_sandbox::{SandboxConfig, SandboxError, run_sandboxed};
+use crate::render_sandbox::{run_sandboxed, SandboxConfig, SandboxError};
 
 /// 注册表/能力表两侧共享的 Adapter 版本契约常量（migrations 0006 钉住
 /// `generator_registry.adapter_version`；claim v2 以此等值匹配）。
@@ -133,10 +133,17 @@ pub struct SeeCodeAdapter {
 }
 
 impl SeeCodeAdapter {
-    /// 以默认路径（`tools/seecode/scripts/seecode.mjs`）构造。
+    /// 以 CLI 路径构造（建议绝对路径）。
+    ///
+    /// 相对路径在构造时立即基于**当前进程 CWD** 解析为绝对路径：渲染沙箱
+    /// 把子进程 `current_dir` 指到即焚 workdir，相对路径在那里解析不到
+    /// （node exit 1 → RENDER_FAILED；192.168.2.145 部署实测暴露）。解析
+    /// 失败（路径不存在）保留原值，让错误在沙箱 stderr 里可见。
     pub fn new(cli: impl Into<PathBuf>) -> Self {
+        let path: PathBuf = cli.into();
+        let cli = std::fs::canonicalize(&path).unwrap_or(path);
         Self {
-            cli: cli.into(),
+            cli,
             timeout: Duration::from_secs(60),
             max_output_bytes: 8 * 1024 * 1024,
         }
