@@ -44,11 +44,14 @@ pub struct FileServiceConfig {
     pub upload_max_bytes: i64,
     /// 单次请求超时。
     pub request_timeout: Duration,
+    /// 显式允许内网明文 HTTP（如 Docker Compose 同网段 `http://file-service:8082`）。
+    /// 缺省 false：仅放行 https 与回环 http（127.0.0.1/localhost/[::1]）。
+    pub allow_internal_http: bool,
 }
 
 impl FileServiceConfig {
     pub fn validate(&self) -> Result<(), String> {
-        validate_service_base_url(&self.file_service_url)?;
+        validate_service_base_url(&self.file_service_url, self.allow_internal_http)?;
         if self.upload_max_bytes <= 0 {
             return Err("upload_max_bytes must be positive".into());
         }
@@ -156,17 +159,18 @@ fn map_jwt_error(e: ServiceJwtError) -> StorageError {
     }
 }
 
-fn validate_service_base_url(raw: &str) -> Result<(), String> {
+fn validate_service_base_url(raw: &str, allow_internal_http: bool) -> Result<(), String> {
     let parsed = url::Url::parse(raw)
         .map_err(|e| format!("file_service_url '{raw}' is not a valid URL: {e}"))?;
     let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
     let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
     match parsed.scheme() {
         "https" => Ok(()),
-        "http" if loopback => Ok(()),
+        "http" if loopback || allow_internal_http => Ok(()),
         _ => Err(format!(
             "file_service_url must be https (loopback http is allowed only for \
-             127.0.0.1/localhost/[::1]); got '{raw}'"
+             127.0.0.1/localhost/[::1], or set ARTIFACT_ALLOW_INTERNAL_HTTP=true for \
+             trusted internal networks); got '{raw}'"
         )),
     }
 }
@@ -388,8 +392,20 @@ mod tests {
             file_service_url: "http://file-service.internal:8083".into(),
             upload_max_bytes: 1024,
             request_timeout: Duration::from_secs(5),
+            allow_internal_http: false,
         };
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn config_validation_accepts_internal_http_when_opted_in() {
+        let cfg = FileServiceConfig {
+            file_service_url: "http://file-service:8082".into(),
+            upload_max_bytes: 1024,
+            request_timeout: Duration::from_secs(5),
+            allow_internal_http: true,
+        };
+        assert!(cfg.validate().is_ok());
     }
 
     #[test]
@@ -403,6 +419,7 @@ mod tests {
                 file_service_url: raw.into(),
                 upload_max_bytes: 1024,
                 request_timeout: Duration::from_secs(5),
+                allow_internal_http: false,
             };
             assert!(cfg.validate().is_ok(), "{raw} must be accepted");
         }
@@ -414,6 +431,7 @@ mod tests {
             file_service_url: "http://127.0.0.1:8083".into(),
             upload_max_bytes: 0,
             request_timeout: Duration::from_secs(5),
+            allow_internal_http: false,
         };
         assert!(cfg.validate().is_err());
     }

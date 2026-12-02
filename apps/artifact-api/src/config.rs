@@ -29,6 +29,13 @@ impl DelegationIssuerConfig {
     /// issuer/jwks_url 非空、jwks_url 为 https（或本机回环 http）、audience
     /// 精确等于契约常量（不做 trim/大小写归一——绕过即失败）。
     pub fn validate_all(list: &[DelegationIssuerConfig]) -> anyhow::Result<()> {
+        Self::validate_all_with_policy(list, false)
+    }
+
+    pub fn validate_all_with_policy(
+        list: &[DelegationIssuerConfig],
+        allow_internal_http: bool,
+    ) -> anyhow::Result<()> {
         if !list.is_empty() && list.len() != 1 {
             anyhow::bail!(
                 "exactly one active trusted issuer is required (contract v0.2 Q6:                  single active issuer); got {}",
@@ -53,25 +60,33 @@ impl DelegationIssuerConfig {
                     issuer.audience
                 );
             }
-            validate_jwks_url(&issuer.jwks_url)?;
+            validate_jwks_url(&issuer.jwks_url, allow_internal_http)?;
         }
         Ok(())
     }
 }
 
-fn validate_jwks_url(raw: &str) -> anyhow::Result<()> {
+fn validate_jwks_url(raw: &str, allow_internal_http: bool) -> anyhow::Result<()> {
     let url = url::Url::parse(raw)
         .map_err(|e| anyhow::anyhow!("delegation jwks_url '{raw}' is not a valid URL: {e}"))?;
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
     match url.scheme() {
         "https" => Ok(()),
-        "http" if loopback => Ok(()),
+        "http" if loopback || allow_internal_http => Ok(()),
         _ => anyhow::bail!(
             "delegation jwks_url must be https (loopback http is allowed only for \
-             127.0.0.1/localhost/[::1]); got '{raw}'"
+             127.0.0.1/localhost/[::1], or set ARTIFACT_ALLOW_INTERNAL_HTTP=true for \
+             trusted internal networks); got '{raw}'"
         ),
     }
+}
+
+fn parse_allow_internal_http() -> bool {
+    std::env::var("ARTIFACT_ALLOW_INTERNAL_HTTP")
+        .ok()
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1"))
+        .unwrap_or(false)
 }
 
 /// LMMS file-service 对象面配置（WP-AS-05）。
@@ -92,6 +107,7 @@ pub struct FileServiceSettings {
     pub bootstrap_token: String,
     pub upload_max_bytes: i64,
     pub request_timeout: Duration,
+    pub allow_internal_http: bool,
 }
 
 impl std::fmt::Debug for FileServiceSettings {
@@ -102,6 +118,7 @@ impl std::fmt::Debug for FileServiceSettings {
             .field("bootstrap_token", &"<redacted>")
             .field("upload_max_bytes", &self.upload_max_bytes)
             .field("request_timeout", &self.request_timeout)
+            .field("allow_internal_http", &self.allow_internal_http)
             .finish()
     }
 }
@@ -141,6 +158,7 @@ impl Config {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(10u64);
+        let allow_internal_http = parse_allow_internal_http();
         let delegation_issuers: Vec<DelegationIssuerConfig> =
             match std::env::var("ARTIFACT_API_DELEGATION_ISSUERS") {
                 Ok(raw) if !raw.trim().is_empty() => {
@@ -151,12 +169,12 @@ impl Config {
                          {{issuer, jwks_url, audience?}}): {e}"
                             )
                         })?;
-                    DelegationIssuerConfig::validate_all(&parsed)?;
+                    DelegationIssuerConfig::validate_all_with_policy(&parsed, allow_internal_http)?;
                     parsed
                 }
                 _ => Vec::new(),
             };
-        let file_service = file_service_settings_from_env()?;
+        let file_service = file_service_settings_from_env(allow_internal_http)?;
         Ok(Self {
             bind,
             database_url,
@@ -170,7 +188,9 @@ impl Config {
 }
 
 /// 三项必填同现规则（见 [`FileServiceSettings`] 文档）。
-fn file_service_settings_from_env() -> anyhow::Result<Option<FileServiceSettings>> {
+fn file_service_settings_from_env(
+    allow_internal_http: bool,
+) -> anyhow::Result<Option<FileServiceSettings>> {
     let file_url = std::env::var("ARTIFACT_FILE_SERVICE_URL").ok();
     let token_url = std::env::var("ARTIFACT_FILE_TOKEN_SERVICE_URL").ok();
     let bootstrap = std::env::var("ARTIFACT_FILE_BOOTSTRAP_TOKEN")
@@ -207,6 +227,7 @@ fn file_service_settings_from_env() -> anyhow::Result<Option<FileServiceSettings
                 bootstrap_token,
                 upload_max_bytes,
                 request_timeout: Duration::from_secs(request_timeout_secs),
+                allow_internal_http,
             }))
         }
     }
@@ -240,6 +261,15 @@ mod tests {
         )
         .unwrap();
         assert!(DelegationIssuerConfig::validate_all(&issuers).is_err());
+    }
+
+    #[test]
+    fn internal_http_jwks_url_is_allowed_when_opted_in() {
+        let issuers: Vec<DelegationIssuerConfig> = serde_json::from_str(
+            r#"[{"issuer":"ai-pm","jwks_url":"http://pm-api:8090/.well-known/jwks.json"}]"#,
+        )
+        .unwrap();
+        DelegationIssuerConfig::validate_all_with_policy(&issuers, true).unwrap();
     }
 
     #[test]
