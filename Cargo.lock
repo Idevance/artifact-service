@@ -34,7 +34,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "artifact-api"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "artifact-application",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "artifact-application"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "artifact-contract",
  "artifact-domain",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "artifact-domain"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "serde",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "artifact-infrastructure"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "artifact-application",
  "artifact-contract",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "artifact-integration-tests"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "artifact-api",
  "artifact-application",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "artifact-worker"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "artifact-application",
