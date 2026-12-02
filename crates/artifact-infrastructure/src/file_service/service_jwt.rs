@@ -51,6 +51,9 @@ pub struct ServiceJwtConfig {
     pub request_timeout: Duration,
     /// 到期前提前重 mint 的提前量。
     pub refresh_skew: Duration,
+    /// 显式允许内网明文 HTTP（如 Docker Compose 同网段 `http://token-service:8082`）。
+    /// 缺省 false：仅放行 https 与回环 http（127.0.0.1/localhost/[::1]）。
+    pub allow_internal_http: bool,
 }
 
 impl fmt::Debug for ServiceJwtConfig {
@@ -60,6 +63,7 @@ impl fmt::Debug for ServiceJwtConfig {
             .field("bootstrap_token", &"<redacted>")
             .field("request_timeout", &self.request_timeout)
             .field("refresh_skew", &self.refresh_skew)
+            .field("allow_internal_http", &self.allow_internal_http)
             .finish()
     }
 }
@@ -106,7 +110,8 @@ impl ServiceJwtMinter {
                 "bootstrap token must not be empty".into(),
             ));
         }
-        validate_service_url(&config.token_service_url).map_err(ServiceJwtError::Unavailable)?;
+        validate_service_url(&config.token_service_url, config.allow_internal_http)
+            .map_err(ServiceJwtError::Unavailable)?;
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(config.request_timeout)
@@ -217,18 +222,20 @@ struct MintResponse {
 }
 
 /// URL 校验：与 JWKS 信任根同一规则 —— https 强制，
-/// 127.0.0.1/localhost/[::1] 的 http 回环豁免（本机 compose/联调用）。
-fn validate_service_url(raw: &str) -> Result<(), String> {
+/// 127.0.0.1/localhost/[::1] 的 http 回环豁免；显式开启 `allow_internal_http`
+/// 时放行受信任内网（Docker Compose）明文 http。
+fn validate_service_url(raw: &str, allow_internal_http: bool) -> Result<(), String> {
     let parsed =
         url::Url::parse(raw).map_err(|e| format!("service url '{raw}' is not a valid URL: {e}"))?;
     let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
     let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
     match parsed.scheme() {
         "https" => Ok(()),
-        "http" if loopback => Ok(()),
+        "http" if loopback || allow_internal_http => Ok(()),
         _ => Err(format!(
             "service url must be https (loopback http is allowed only for \
-             127.0.0.1/localhost/[::1]); got '{raw}'"
+             127.0.0.1/localhost/[::1], or set ARTIFACT_ALLOW_INTERNAL_HTTP=true for \
+             trusted internal networks); got '{raw}'"
         )),
     }
 }
@@ -247,6 +254,7 @@ mod tests {
             bootstrap_token: "bootstrap-dev-token".into(),
             request_timeout: Duration::from_secs(5),
             refresh_skew: DEFAULT_REFRESH_SKEW,
+            allow_internal_http: false,
         }
     }
 
@@ -428,6 +436,7 @@ mod tests {
             bootstrap_token: "  ".into(),
             request_timeout: Duration::from_secs(5),
             refresh_skew: DEFAULT_REFRESH_SKEW,
+            allow_internal_http: false,
         };
         assert!(ServiceJwtMinter::new(cfg).is_err());
     }
@@ -439,8 +448,21 @@ mod tests {
             bootstrap_token: "bootstrap".into(),
             request_timeout: Duration::from_secs(5),
             refresh_skew: DEFAULT_REFRESH_SKEW,
+            allow_internal_http: false,
         };
         assert!(ServiceJwtMinter::new(cfg).is_err());
+    }
+
+    #[test]
+    fn config_validation_accepts_internal_http_when_opted_in() {
+        let cfg = ServiceJwtConfig {
+            token_service_url: "http://token-service:8082".into(),
+            bootstrap_token: "bootstrap".into(),
+            request_timeout: Duration::from_secs(5),
+            refresh_skew: DEFAULT_REFRESH_SKEW,
+            allow_internal_http: true,
+        };
+        assert!(ServiceJwtMinter::new(cfg).is_ok());
     }
 
     #[test]
@@ -455,6 +477,7 @@ mod tests {
                 bootstrap_token: "bootstrap".into(),
                 request_timeout: Duration::from_secs(5),
                 refresh_skew: DEFAULT_REFRESH_SKEW,
+                allow_internal_http: false,
             };
             assert!(ServiceJwtMinter::new(cfg).is_ok(), "{raw} must be accepted");
         }

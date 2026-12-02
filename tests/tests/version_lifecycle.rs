@@ -170,6 +170,7 @@ fn make_storage(file_base: &str, token_base: &str) -> Arc<dyn StoragePort> {
             bootstrap_token: "fake-bootstrap".into(),
             request_timeout: Duration::from_secs(5),
             refresh_skew: Duration::from_secs(60),
+            allow_internal_http: false,
         },
     )
     .expect("minter config");
@@ -178,6 +179,7 @@ fn make_storage(file_base: &str, token_base: &str) -> Arc<dyn StoragePort> {
             file_service_url: file_base.to_string(),
             upload_max_bytes: 1_048_576,
             request_timeout: Duration::from_secs(5),
+            allow_internal_http: false,
         },
         tokens,
     )

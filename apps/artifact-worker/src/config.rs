@@ -21,6 +21,7 @@ pub const FILE_TOKEN_SERVICE_URL_ENV: &str = "ARTIFACT_WORKER_FILE_TOKEN_SERVICE
 pub const FILE_BOOTSTRAP_TOKEN_ENV: &str = "ARTIFACT_WORKER_FILE_BOOTSTRAP_TOKEN";
 pub const FILE_LMMS_TID_ENV: &str = "ARTIFACT_WORKER_FILE_LMMS_TID";
 pub const LEASE_SECONDS_ENV: &str = "ARTIFACT_WORKER_LEASE_SECONDS";
+pub const ALLOW_INTERNAL_HTTP_ENV: &str = "ARTIFACT_ALLOW_INTERNAL_HTTP";
 
 const DEFAULT_MAINTENANCE_INTERVAL_MS: u64 = 10_000;
 const MIN_MAINTENANCE_INTERVAL_MS: u64 = 1_000;
@@ -45,6 +46,8 @@ pub struct ExecutionSettings {
     pub file_lmms_tid: i64,
     /// claim 租约秒数（heartbeat 按 1/3 周期续租）。
     pub lease_seconds: i32,
+    /// 显式允许内网明文 HTTP（如 Docker Compose 同网段 `http://file-service:8082`）。
+    pub allow_internal_http: bool,
 }
 
 impl fmt::Debug for ExecutionSettings {
@@ -56,6 +59,7 @@ impl fmt::Debug for ExecutionSettings {
             .field("file_bootstrap_token", &"<redacted>")
             .field("file_lmms_tid", &self.file_lmms_tid)
             .field("lease_seconds", &self.lease_seconds)
+            .field("allow_internal_http", &self.allow_internal_http)
             .finish()
     }
 }
@@ -180,6 +184,9 @@ fn execution_settings_from_lookup(lookup: Lookup<'_>) -> anyhow::Result<Option<E
             "{LEASE_SECONDS_ENV} must be within {LEASE_SECONDS_RANGE:?}"
         ));
     }
+    let allow_internal_http = optional(lookup, ALLOW_INTERNAL_HTTP_ENV)?
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1"))
+        .unwrap_or(false);
     Ok(Some(ExecutionSettings {
         seecode_cli_path,
         file_service_url,
@@ -187,6 +194,7 @@ fn execution_settings_from_lookup(lookup: Lookup<'_>) -> anyhow::Result<Option<E
         file_bootstrap_token,
         file_lmms_tid,
         lease_seconds,
+        allow_internal_http,
     }))
 }
 

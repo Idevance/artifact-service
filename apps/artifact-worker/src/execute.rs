@@ -99,6 +99,7 @@ pub fn build_executor(
             bootstrap_token: settings.file_bootstrap_token.clone(),
             request_timeout: Duration::from_secs(10),
             refresh_skew: artifact_infrastructure::file_service::service_jwt::DEFAULT_REFRESH_SKEW,
+            allow_internal_http: settings.allow_internal_http,
         },
     )
     .map_err(|e| anyhow::anyhow!("service-jwt minter config invalid: {e}"))?;
@@ -108,6 +109,7 @@ pub fn build_executor(
                 file_service_url: settings.file_service_url.clone(),
                 upload_max_bytes: 16 * 1024 * 1024,
                 request_timeout: Duration::from_secs(30),
+                allow_internal_http: settings.allow_internal_http,
             },
             tokens,
         )

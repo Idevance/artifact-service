@@ -86,6 +86,7 @@ pub fn storage_from_config(
                             bootstrap_token: settings.bootstrap_token.clone(),
                             request_timeout: settings.request_timeout,
                             refresh_skew: artifact_infrastructure::file_service::service_jwt::DEFAULT_REFRESH_SKEW,
+                            allow_internal_http: settings.allow_internal_http,
                         },
                     )
                     .map_err(|e| artifact_application::StorageError::Unavailable(e.to_string()))?;
@@ -94,6 +95,7 @@ pub fn storage_from_config(
                         file_service_url: settings.file_service_url.clone(),
                         upload_max_bytes: settings.upload_max_bytes,
                         request_timeout: settings.request_timeout,
+                        allow_internal_http: settings.allow_internal_http,
                     },
                     tokens,
                 )
