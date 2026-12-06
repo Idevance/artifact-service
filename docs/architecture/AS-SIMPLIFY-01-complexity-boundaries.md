@@ -36,7 +36,14 @@ Inspect all production call sites and dependency wiring for:
 
 The keyed and unkeyed Artifact creation ports explicitly require a single transaction to cover idempotency resolution, resource creation and completion snapshot. Do not replace these atomic boundaries with independently committed generic stores.
 
-**Decision gate:** remove or narrow `IdempotencyStore` only if repository-wide search, compile-time references and tests prove it has no production caller and its removal does not weaken transaction atomicity. If uncertain, retain it.
+**Finding and implementation (AS-01):** repository-wide Rust source inspection found that the generic `IdempotencyStore` had no call sites in `ArtifactService` or other production paths. Its only production references were the unused service field, API dependency injection, and `PgIdempotencyStore` implementation. The live creation paths use the dedicated transactional ports directly:
+- keyed Artifact creation: `KeyedArtifactCreationPort`;
+- unkeyed Artifact creation with an Idempotency-Key: `UnkeyedArtifactCreationPort`;
+- GenerationJob creation: `KeyedGenerationJobCreatePort`.
+
+The unused generic port, PostgreSQL adapter, and DI field were removed on this branch. The `artifact.idempotency_record` table and the dedicated ports' SQL-level idempotency handling remain intact. CI must confirm compilation and integration behavior before this cleanup is accepted.
+
+`GeneratorService::get()` also has no in-repository production caller in the inspected routes; it is left unchanged for now because it is a public application-crate method and removing it is a separate public-surface decision.
 
 ### AS-02 — Mermaid historical registration
 
@@ -89,6 +96,7 @@ A missing local build/test environment is not a pass. In that case, keep the cod
 ## 5. Current execution record
 
 - Created branch `feat/as-simplify-01` from the baseline `main` commit above.
-- This first change records the evidence gates and non-expansion decisions only.
-- No Rust source, SQL migration, public API, SDK contract or security control has been changed.
-- Full local Cargo/Docker/migration validation has not yet been run in this environment.
+- AS-01 removed only the unused generic `IdempotencyStore` port/adapter and its dependency-injection field; dedicated transactional create ports and the database table remain.
+- No SQL migration, HTTP API, SDK contract or security control was changed.
+- PR CI on the initial documentation commit passed clippy/build/tests and Docker/Compose; `cargo fmt --all -- --check` failed. The PR changed documentation only at that point, so the formatting failure is outside the PR's source diff. The post-cleanup CI run is required before accepting the deletion.
+- No local Cargo/Docker/migration commands have been run in this environment.
