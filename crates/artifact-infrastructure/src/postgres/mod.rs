@@ -6,8 +6,8 @@
 
 use artifact_application::{
     ArtifactListFilter, ArtifactPatch, ArtifactRepository, AuditSink, GeneratorRepository,
-    JobCancelOutcome, JobRepository, NewArtifact, NewVersion,
-    ReferenceRepository, VersionCommitOutput, VersionRepository,
+    JobCancelOutcome, JobRepository, NewArtifact, NewVersion, ReferenceRepository,
+    VersionCommitOutput, VersionRepository,
 };
 use artifact_domain::{
     Artifact, ArtifactReference, ArtifactType, ArtifactVersion, DomainError, GenerationJob,
