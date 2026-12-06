@@ -54,7 +54,11 @@ The initial migration registers Mermaid and SeeCode generators as unavailable. T
 - If a follow-up migration is justified, prefer an explicit retired/disabled state only if the current schema supports it; otherwise leave the historical row untouched and document it.
 - Do not remove unrelated Mermaid import/conversion scripts bundled with SeeCode.
 
-**Decision gate:** inspect the live schema constraints and reference counts in a representative deployment before proposing a data migration.
+**Static schema finding (AS-02):** `artifact.artifact_version.generator_id` and `artifact.generation_job.generator_id` both reference `artifact.generator_registry(generator_id)` by foreign key. Migration 0001 seeds both `mermaid` and `seecode` as unavailable; migration 0006 only promotes SeeCode to available. Therefore, deleting the Mermaid registry row is not a safe cleanup based on source inspection alone: existing Version/Job rows can reference it, and the FK will reject deletion unless references are migrated or retained. No source evidence establishes that deployed databases have zero Mermaid references.
+
+**Decision:** keep the historical Mermaid registry row and do not add a migration in AS-SIMPLIFY-01. This is the smallest safe choice; the unused generator is already unavailable and does not require runtime implementation.
+
+**Decision gate for any future retirement:** inspect representative deployed data for references from both tables, then plan an explicit compatibility migration only if operationally justified.
 
 ### AS-03 — Worker scope
 
