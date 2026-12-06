@@ -73,7 +73,9 @@ The shared `StoragePort` has two methods with no current application/API/Worker 
 
 **Lifecycle issue found (not a simplification candidate):** `apps/artifact-worker/src/main.rs` handles SIGTERM by dropping the executor future from an outer `select!`, while `Executor::execute_job` owns a spawned heartbeat task. A Tokio `JoinHandle` is detached when dropped; the render child is protected by `kill_on_drop`, but the heartbeat task can continue renewing the lease until its database deadline after the Worker begins shutdown. Record this as a separate, narrowly scoped shutdown-cleanup follow-up (abort the heartbeat task when its owning execution future is dropped); do not mix it into the architecture simplification or alter lease/recovery semantics here.
 
-**Decision:** no generic execution framework, extra Worker abstraction, crate split or broad refactor is justified. Preserve the current production path; track the shutdown task-lifecycle issue separately.
+**Implementation/documentation discrepancy to keep visible:** the ART-03A design document describes SVG parse-and-rebuild/staticization, but the current Worker calls `inspect_svg` for validation and then uploads the original `svg_text` bytes. `inspect_svg` returns a report; it does not produce sanitized replacement bytes. This is not a reason to add another abstraction in AS-SIMPLIFY-01, but the security contract must not claim a rebuild that the implementation does not perform. Track a separate security-contract review: either prove the existing validation-only allowlist is the approved control, or implement the explicitly approved rebuild path with fixtures. Do not weaken current checks.
+
+**Decision:** no generic execution framework, extra Worker abstraction, crate split or broad refactor is justified. Preserve the current production path; track the shutdown task-lifecycle and SVG contract discrepancies separately.
 
 ### AS-04 — Reference ownership coupling
 
