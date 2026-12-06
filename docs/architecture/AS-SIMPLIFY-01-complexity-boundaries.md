@@ -79,6 +79,15 @@ The shared `StoragePort` has two methods with no current application/API/Worker 
 
 The current owner-type constraint contains AI-PM concepts (requirement/design/adr/task/knowledge/project). Record this as a known coupling. Do not change the schema or SDK in this work package: there is no demonstrated second consumer requiring generalized ownership, and a change would create compatibility/migration cost.
 
+**Static call-path finding (AS-04):** the coupling is enforced consistently at three layers:
+- `artifact_reference.owner_type` has a database CHECK limited to `requirement/design/adr/task/knowledge/project` in migration 0001;
+- `artifact-domain::OwnerType` parses and serializes the same six values;
+- `ArtifactService::create_reference` validates the value before calling `ReferenceRepository`, and the API exposes create/list/remove reference routes.
+
+The domain comment explicitly delegates the referenced object's business meaning to AI-PM and says Artifact Service does not resolve or authorize that object. This is a deliberate consumer-specific contract, not accidental logic duplicated across services.
+
+**Decision:** keep the current six-value contract. Do not replace it with `owner_system/owner_type/owner_id` or a generic registry without a concrete second consumer; such a change would require coordinated DB/API/SDK compatibility work and adds no current capability.
+
 Revisit only when a concrete non-AI-PM consumer and its ownership semantics are specified.
 
 ### AS-05 — Architecture boundary documentation
