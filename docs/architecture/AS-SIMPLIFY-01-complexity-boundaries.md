@@ -67,6 +67,14 @@ claim → heartbeat → SeeCode render → SVG security validation → LMMS file
 
 Retain narrow interfaces that enable deterministic tests or isolate external I/O. Do not add dynamic plugin discovery, arbitrary command execution, generic workflow steps or resource scheduling without a concrete second production use case.
 
+**Static call-graph finding (AS-03):** the production Worker assembly is limited to `PgWorkerCoordination`, `FileServiceStorage` and `SeeCodeAdapter`. The execution path is linear and explicit: claim → heartbeat → render in a child process → SVG validation → upload → downloaded digest verification → one database output-commit function. The adapter and storage ports are narrow substitution seams for tests and external I/O; they are not a plugin framework. Keep them.
+
+The shared `StoragePort` has two methods with no current application/API/Worker caller (`create_upload_intent` and `create_download_intent`); both are explicit LMMS protocol placeholders, not active runtime layers. Do not implement or expand them in this work package. Revisit removal only alongside the LMMS upload-intent/finalize contract decision, because removing public port methods now would create unrelated surface churn. `head_object` and `copy_or_finalize_object` do have application/Worker call sites and must remain.
+
+**Lifecycle issue found (not a simplification candidate):** `apps/artifact-worker/src/main.rs` handles SIGTERM by dropping the executor future from an outer `select!`, while `Executor::execute_job` owns a spawned heartbeat task. A Tokio `JoinHandle` is detached when dropped; the render child is protected by `kill_on_drop`, but the heartbeat task can continue renewing the lease until its database deadline after the Worker begins shutdown. Record this as a separate, narrowly scoped shutdown-cleanup follow-up (abort the heartbeat task when its owning execution future is dropped); do not mix it into the architecture simplification or alter lease/recovery semantics here.
+
+**Decision:** no generic execution framework, extra Worker abstraction, crate split or broad refactor is justified. Preserve the current production path; track the shutdown task-lifecycle issue separately.
+
 ### AS-04 — Reference ownership coupling
 
 The current owner-type constraint contains AI-PM concepts (requirement/design/adr/task/knowledge/project). Record this as a known coupling. Do not change the schema or SDK in this work package: there is no demonstrated second consumer requiring generalized ownership, and a change would create compatibility/migration cost.
