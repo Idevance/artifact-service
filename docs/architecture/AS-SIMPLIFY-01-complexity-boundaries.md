@@ -1,0 +1,94 @@
+# AS-SIMPLIFY-01 — Complexity Boundaries and Minimal Simplification Plan
+
+- Status: review baseline recorded; implementation changes require evidence gates below.
+- Baseline branch: `main`
+- Baseline commit: `972fd726c57ce314221af6f554cd957a37169ef0`
+- Working branch: `feat/as-simplify-01`
+- Scope: reduce accidental complexity without changing runtime contracts or reliability/security guarantees.
+
+## 1. Decisions
+
+### Keep
+
+- PostgreSQL-backed GenerationJob queue, attempts, leases/heartbeats, recovery and cancellation.
+- Transactional create-or-resolve paths for Artifact and GenerationJob.
+- The distinct identity/integrity values: Artifact creation fingerprint, GenerationJob caller-operation fingerprint, raw HTTP request hash for Idempotency-Key replay, and persisted input snapshot SHA-256. They have different semantics and must not be collapsed.
+- SeeCode adapter and the current SVG security validation pipeline.
+- API/Worker separation, public Rust SDK/contract, and the existing application/domain/infrastructure boundaries. Do not add crates or split existing layers further.
+
+### Do not build
+
+- A generic generator plugin marketplace/registry runtime.
+- A general-purpose job execution platform or resource scheduler.
+- Redis/message-broker replacement for the PostgreSQL queue.
+- Online diagram editor/rendering platform or a Mermaid generator.
+- Generalized Reference ownership schema solely for hypothetical consumers.
+
+## 2. Evidence-based review items
+
+### AS-01 — IdempotencyStore and Port reachability
+
+Inspect all production call sites and dependency wiring for:
+- `crates/artifact-application/src/port/idempotency.rs`
+- `KeyedArtifactCreationPort`
+- `UnkeyedArtifactCreationPort`
+- `KeyedGenerationJobCreatePort`
+
+The keyed and unkeyed Artifact creation ports explicitly require a single transaction to cover idempotency resolution, resource creation and completion snapshot. Do not replace these atomic boundaries with independently committed generic stores.
+
+**Decision gate:** remove or narrow `IdempotencyStore` only if repository-wide search, compile-time references and tests prove it has no production caller and its removal does not weaken transaction atomicity. If uncertain, retain it.
+
+### AS-02 — Mermaid historical registration
+
+The initial migration registers Mermaid and SeeCode generators as unavailable. The current worker production assembly uses the SeeCode adapter; migration 0006 makes SeeCode available. This is historical database state, not evidence that a Mermaid adapter exists.
+
+- Do not edit already-published migration 0001.
+- Do not delete the Mermaid registry row without checking foreign-key references from artifacts/versions/jobs and deployed data.
+- If a follow-up migration is justified, prefer an explicit retired/disabled state only if the current schema supports it; otherwise leave the historical row untouched and document it.
+- Do not remove unrelated Mermaid import/conversion scripts bundled with SeeCode.
+
+**Decision gate:** inspect the live schema constraints and reference counts in a representative deployment before proposing a data migration.
+
+### AS-03 — Worker scope
+
+Verify production assembly and call graph. The intended supported path remains:
+claim → heartbeat → SeeCode render → SVG security validation → LMMS file-service upload → digest verification → atomic output commit.
+
+Retain narrow interfaces that enable deterministic tests or isolate external I/O. Do not add dynamic plugin discovery, arbitrary command execution, generic workflow steps or resource scheduling without a concrete second production use case.
+
+### AS-04 — Reference ownership coupling
+
+The current owner-type constraint contains AI-PM concepts (requirement/design/adr/task/knowledge/project). Record this as a known coupling. Do not change the schema or SDK in this work package: there is no demonstrated second consumer requiring generalized ownership, and a change would create compatibility/migration cost.
+
+Revisit only when a concrete non-AI-PM consumer and its ownership semantics are specified.
+
+### AS-05 — Architecture boundary documentation
+
+Keep the existing crate boundaries. Update only documentation that is stale or contradictory; do not duplicate existing architecture documents with another broad architecture specification. This file is the concise decision record for this work package.
+
+## 3. Hard constraints
+
+- No HTTP API or public SDK/contract changes.
+- No database migration changes in this work package unless a separate evidence-backed proposal is approved.
+- No changes to GenerationJob identity, idempotency, retry, lease fencing, cancellation or recovery semantics.
+- No reduction of SVG/XML/CSS security checks or malicious-input tests.
+- No new infrastructure, crates, queues or generator framework.
+- No broad refactor or formatting-only churn.
+
+## 4. Required validation before code deletion
+
+For each proposed deletion:
+1. Show repository-wide references and production dependency wiring.
+2. Run focused unit/integration tests.
+3. Run `cargo test --workspace` and `cargo clippy --workspace --all-targets --all-features` (or document the repository's canonical equivalents).
+4. Run migration/integration tests where database behavior is affected.
+5. Verify the AI-PM consumer and SDK contract remain unchanged.
+
+A missing local build/test environment is not a pass. In that case, keep the code and report the validation gap.
+
+## 5. Current execution record
+
+- Created branch `feat/as-simplify-01` from the baseline `main` commit above.
+- This first change records the evidence gates and non-expansion decisions only.
+- No Rust source, SQL migration, public API, SDK contract or security control has been changed.
+- Full local Cargo/Docker/migration validation has not yet been run in this environment.
