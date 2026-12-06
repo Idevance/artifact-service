@@ -5,7 +5,6 @@
 //! API 层负责把「凭证 tenant + 请求 project」组装为 [`TenantScope`] 传入。
 
 use crate::port::audit::AuditSink;
-use crate::port::idempotency::IdempotencyStore;
 use crate::port::keyed_create::{
     IdempotencyInput, KeyedArtifactCreateOutcome, KeyedArtifactCreationPort,
     ValidatedCreateArtifactRequest,
@@ -79,7 +78,6 @@ pub struct ArtifactService {
     pub jobs: Arc<dyn JobRepository>,
     pub generators: Arc<dyn GeneratorRepository>,
     pub storage: Arc<dyn StoragePort>,
-    pub idempotency: Arc<dyn IdempotencyStore>,
     pub keyed_create: Arc<dyn KeyedArtifactCreationPort>,
     pub unkeyed_create: Arc<dyn UnkeyedArtifactCreationPort>,
     /// WP-AS-06：GenerationJob keyed create（AS-2 端口接线）。
