@@ -530,21 +530,11 @@ fn sanitize_message(message: &str) -> String {
     artifact_application::sanitize_diagnostic(Some(message)).unwrap_or_default()
 }
 
-
 #[cfg(test)]
 mod heartbeat_guard_tests {
     use super::AbortOnDrop;
     use std::future::pending;
     use std::time::Duration;
-
-    struct DropSignal(tokio::sync::oneshot::Sender<()>);
-
-    impl Drop for DropSignal {
-        fn drop(&mut self) {
-            let (tx, _) = ((), ());
-            let _ = &tx;
-        }
-    }
 
     #[tokio::test]
     async fn dropping_guard_aborts_heartbeat_task() {
