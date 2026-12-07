@@ -43,6 +43,7 @@ use crate::seecode_adapter::{
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Ensures a spawned heartbeat task is aborted when its owner is dropped.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
 
 impl AbortOnDrop {
     fn abort(&self) {
