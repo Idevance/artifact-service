@@ -44,6 +44,18 @@ jobs:
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
           workspace_version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -n1)"
           [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
+      - name: ensure public crate names are unclaimed
+        shell: bash
+        run: |
+          set -euo pipefail
+          for crate in artifact-contract cognivance-artifact-client; do
+            status="$(curl -sS -o /tmp/crates-io-name-check.json -w '%{http_code}' -H 'User-Agent: smark-artifact-service-release-check' "https://crates.io/api/v1/crates/$crate")"
+            case "$status" in
+              404) echo "$crate: name is currently unclaimed" ;;
+              200) echo "$crate already exists on crates.io; stop and review ownership/version migration" >&2; exit 1 ;;
+              *) echo "crates.io name check failed for $crate (HTTP $status)" >&2; exit 1 ;;
+            esac
+          done
       - name: validate SDK versions and package contents
         shell: bash
         run: |
