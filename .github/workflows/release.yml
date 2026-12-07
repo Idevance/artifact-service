@@ -58,7 +58,7 @@ jobs:
           echo "sdk_version=$contract" >> "$GITHUB_OUTPUT"
           cargo package -p artifact-contract --list --locked
           cargo package -p cognivance-artifact-client --list --locked
-          cargo publish -p artifact-contract --dry-run --locked
+          cargo package -p artifact-contract --locked
           cargo package -p cognivance-artifact-client --no-verify --locked
           cargo check -p cognivance-artifact-client --all-features --locked
       - name: verify crates.io ownership and immutable version checksums
