@@ -63,7 +63,8 @@ scripts/release.sh 仅执行本地验证：
 - [x] 将原 tag 自动发布工作流改为手动 workflow_dispatch。
 - [x] 工作流绑定 release-public Environment。
 - [x] README 与 AI-PM SDK integration guide 更新为 crates.io。
-- [x] 本地 release 脚本降级为只读预检，使用 cargo package，不执行 publish。\n- [x] crates.io 发布预检增加仓库归属与不可变版本 checksum 校验，支持安全重试。
+- [x] 本地 release 脚本降级为只读预检，使用 cargo package，不执行 publish。
+- [x] crates.io 发布预检增加仓库归属与不可变版本 checksum 校验，支持安全重试。
 - [ ] 确认 crates.io 上两个 crate 名称可用且未被他人占用。
 - [ ] 完成本地 Cargo package / dry-run 与全量 workspace CI。
 - [ ] 配置并验证 GitHub Environment required reviewers、CRATES secret 与 GHCR 权限。
@@ -72,7 +73,7 @@ scripts/release.sh 仅执行本地验证：
 ## 5. 风险与约束
 
 - crates.io 发布版本不可覆盖或删除。第一次发布前必须完成 API、文档、license、package contents、依赖闭包与消费者编译验收。
-- 目前两个 crate 仍为 0.1.0；版本是否适合首次公开发布，需要与 SDK API 稳定性评审一起确认。
+- 两个 SDK crate 当前版本为 0.1.0，workspace/service 版本为 0.1.1；两套版本号独立管理。SDK 0.1.0 是否适合首次公开发布，需与 SDK API 稳定性评审一起确认。
 - crates.io crate 名称占用状态尚未通过 crates.io API 的权威结果确认；发布工作流不得被视为已可直接执行。
 - 当前 Artifact Service 仍为 DEV / 受控联调状态；公开 SDK 不等于服务获准生产部署。
 - 本次 PR 不执行 crate publication、Docker push、tag 创建或 GitHub Release。
