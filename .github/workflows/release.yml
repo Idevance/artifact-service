@@ -99,7 +99,7 @@ jobs:
                   fi
                   echo "${output_name}=true" >> "$GITHUB_OUTPUT"
                 else
-                  echo "${crate}_published=false" >> "$GITHUB_OUTPUT"
+                  echo "${output_name}=false" >> "$GITHUB_OUTPUT"
                 fi
                 ;;
               *)
