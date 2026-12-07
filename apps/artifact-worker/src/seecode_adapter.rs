@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::render_sandbox::{run_sandboxed, SandboxConfig, SandboxError};
+use crate::render_sandbox::{SandboxConfig, SandboxError, run_sandboxed};
 
 /// 注册表/能力表两侧共享的 Adapter 版本契约常量（migrations 0006 钉住
 /// `generator_registry.adapter_version`；claim v2 以此等值匹配）。
