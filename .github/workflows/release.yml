@@ -140,7 +140,7 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
         run: cargo publish -p artifact-contract --locked
       - name: wait for artifact-contract sparse index propagation
-        if: needs.validate.outputs.contract_published != 'true'
+        if: needs.validate.outputs.client_published != 'true'
         env:
           SDK_VERSION: ${{ needs.validate.outputs.sdk_version }}
         run: |
