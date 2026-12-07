@@ -75,11 +75,11 @@ SDK 里两个入口，按需要选：
 
 ## 3. 依赖
 
-AI-PM 的 `.cargo/config.toml` 已配置内部 registry `kellnr`。
+SDK 通过 crates.io 分发；消费者不需要配置私有 Cargo registry。
 
 ```toml
 [dependencies]
-cognivance-artifact-client = { version = "0.1.0", registry = "kellnr", default-features = false, features = ["tls-native"] }
+cognivance-artifact-client = { version = "0.1.0", default-features = false, features = ["tls-native"] }
 ```
 
 - **`default-features = false` + `tls-native`**：SDK 的 TLS 后端由调用方选择。AI-PM 的依赖图里是
@@ -625,13 +625,13 @@ AS 的 `jwks_url` 允许回环 http，所以 AS 与 `pm-api` 跑在同一台机�
 
 升级流程：
 
-1. 改 `Cargo.toml` 里的版本并更新锁文件（只从 `kellnr` 解析）。
+1. 改 `Cargo.toml` 里的版本并更新锁文件（从 crates.io 解析）。
 2. 跑 §7.1 的契约测试。
 3. 跑 AI-PM 自己的跨项目隔离、动作越权负例与 fake-AS 故障注入。
 4. 对照 SDK 的变更记录检查破坏性项（DTO 必填字段、错误码、claims）。契约 crate 的必填字段变化会在
    编译期暴露；新增的可选字段与错误码不会。
 
-发布与分发见根目录 `scripts/release.sh` 与 README「Rust SDK（AI-PM 接入）」。
+发布与分发见根目录 README「Rust SDK（AI-PM 接入）」；SDK 从 crates.io 获取，公共发布由 GitHub Actions 手动工作流完成。
 
 ---
 
