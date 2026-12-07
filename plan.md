@@ -15,7 +15,7 @@
 - crate 发布顺序固定为 artifact-contract → cognivance-artifact-client。
 - 不使用 Kellnr 作为 SDK 的默认或备用分发渠道。
 - 不使用 Docker Hub；不需要 DOCKER_USER_NAME / DOCKER_KEY。
-- GHCR 镜像只发布不可变的版本标签与 sha-<12位> 标签，不推送 latest。
+- GHCR 镜像只发布版本标签与 sha-<12位> 提交标签，不推送 latest；正式发布前需确认 package/tag 保护策略，不能仅凭标签命名声称注册表已强制不可变。
 - 不允许 push tag 自动触发发布；发布只允许由人工手动 dispatch。
 - 正式发布属于不可逆外部操作，代码准备与 CI 通过不构成发布授权。
 
