@@ -32,7 +32,7 @@ migrations/                  服务自有迁移（独立于 Cognivance 主平台
 migrations.sha256            已发布迁移的内容哈希；CI 与测试据此拒绝修改历史迁移
 tests/                       集成 / 契约 / 边界 / 不变量 / 角色分离测试
 deploy/                      Compose 样例 + 数据库角色分离脚本
-scripts/release.sh            发布到公司内部源：镜像 → 内网 Harbor，SDK → kellnr
+scripts/release.sh            本地发布预检；实际发布由 GitHub Actions 手动工作流执行
 .github/workflows/           独立 CI（fmt / clippy / build / test / docker）
 ```
 
@@ -100,7 +100,7 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 TLS 后端由调用方选择，避免把调用方没有的 TLS 构建链带进依赖图。主平台用 native-tls：
 
 ```toml
-cognivance-artifact-client = { version = "0.1", registry = "kellnr", default-features = false, features = ["tls-native"] }
+cognivance-artifact-client = { version = "0.1", default-features = false, features = ["tls-native"] }
 ```
 
 消费者契约测试（主平台升级 SDK 版本时必须重跑）：
@@ -110,21 +110,17 @@ cognivance-artifact-client = { version = "0.1", registry = "kellnr", default-fea
 | `sdk_contract` | 17 个受保护操作逐一验证服务端动作映射（缺动作 → 403，恰有动作 → 既定结果）；SDK 操作清单与 OpenAPI 路径集合、错误码枚举一致；SDK 指纹与服务端权威实现同值，发送的字节与 token 绑定同源；只读重试策略 |
 | `sdk_delegation` | `DelegatingClient` 对生产验证器 `AiPmDelegationVerifier` 端到端互通（运行期生成的 RS256 密钥 + JWKS 回环服务）；token 与请求字节不一致时 403、未发布的 kid 401；授权事实不匹配时在签名前拒绝；密钥轮换 |
 
-发布到公司内部源用 `scripts/release.sh`。先发镜像、后发 SDK；SDK 顺序固定为先 `artifact-contract`、后 `cognivance-artifact-client`，两者只允许发布到私有 registry `kellnr`：
+发布与分发统一使用 GitHub 原生能力：
 
-```bash
-bash scripts/release.sh --dry-run   # 只校验：镜像构建 + 冒烟、不推送；SDK 走 cargo publish --dry-run
-bash scripts/release.sh             # 交互确认后发布：镜像 → 内网 Harbor，SDK → kellnr
-bash scripts/release.sh sdk         # 只发 SDK（images 同理）
-```
+- Rust SDK：`artifact-contract` 与 `cognivance-artifact-client` 发布到 crates.io，顺序固定为 Contract → Client。
+- Docker 镜像：发布到 GHCR，使用不可变的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。
+- GitHub Release：由同一手动发布工作流创建。
+- 凭证：crates.io 使用仓库 Actions Secret `CRATES`（映射为 `CARGO_REGISTRY_TOKEN`）；GHCR 使用内置 `GITHUB_TOKEN`，不需要 Docker Hub 用户名或密钥。
+- 发布入口：`.github/workflows/release.yml` 的 `workflow_dispatch`，必须明确指定已审查的 `vMAJOR.MINOR.PATCH` tag。工作流校验 tag 对应提交属于 `main` 历史。
+- 发布闸门：运行前必须在 GitHub Repository Settings → Environments 创建 `release-public`，并配置 required reviewers。发布 job 绑定该 Environment；没有人工批准不得执行发布。
+- 本地只允许执行预检：`bash scripts/release.sh`。脚本不会发布 crate、镜像、tag 或 GitHub Release。
 
-前置条件：
-- Harbor 项目 `cognivance` 已创建（`RELEASE_REPO` 的默认值），且 docker 账号对它有权限（`docker login zhcoder-docker-registry.com:8000`）；项目名可用 `RELEASE_REPO` 覆盖。
-- kellnr 令牌：`CARGO_REGISTRIES_KELLNR_TOKEN`，或先 `cargo login --registry kellnr`。
-- 工作区干净：发布内容必须对应一个提交。
-
-已发布的 crate 版本与镜像的版本标签都不可覆盖，脚本遇到已存在的会拒绝；续跑中断的发布用 `--skip-existing`。
-脚本不创建 git tag——推送 `v*` tag 会触发 `.github/workflows/release.yml` 把镜像发到公网 GHCR。
+**重要：** 不要通过 push tag 触发发布；当前发布工作流只有手动触发。正式发布仍需单独授权。本次改造只准备发布通道，不会触发实际发布。
 
 主平台侧的接入步骤见 [集成文档](docs/integration/ai-pm-sdk-integration.md)。
 公网发布（GitHub Actions）暂不实施，方案与前置裁决见 [plan.md](plan.md)。
