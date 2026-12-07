@@ -24,6 +24,7 @@ jobs:
       release_sha: ${{ steps.version.outputs.release_sha }}
       contract_published: ${{ steps.preflight.outputs.contract_published }}
       client_published: ${{ steps.preflight.outputs.client_published }}
+      sdk_version: ${{ steps.packages.outputs.sdk_version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -138,15 +139,21 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
         run: cargo publish -p artifact-contract --locked
-      - name: wait for crates.io index propagation
+      - name: wait for artifact-contract sparse index propagation
         if: needs.validate.outputs.contract_published != 'true'
+        env:
+          SDK_VERSION: ${{ needs.validate.outputs.sdk_version }}
         run: |
-          for attempt in {1..30}; do
-            if curl -fsS -H 'User-Agent: smark-artifact-service-release-check' https://crates.io/api/v1/crates/artifact-contract >/dev/null; then
-              break
+          set -euo pipefail
+          index_url="https://index.crates.io/ar/ti/artifact-contract"
+          for attempt in {1..60}; do
+            if curl -fsS "$index_url" | grep -Fq "\"vers\":\"$SDK_VERSION\""; then
+              exit 0
             fi
             sleep 10
           done
+          echo "artifact-contract $SDK_VERSION did not appear in the crates.io sparse index" >&2
+          exit 1
       - name: publish cognivance-artifact-client to crates.io
         if: needs.validate.outputs.client_published != 'true'
         env:
