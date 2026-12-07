@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      release_sha: ${{ steps.version.outputs.release_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,8 +36,11 @@ jobs:
           [[ "${{ inputs.tag }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be vMAJOR.MINOR.PATCH"; exit 1; }
           git fetch origin main --no-tags
           git merge-base --is-ancestor HEAD origin/main
-          version="${GITHUB_REF_NAME#v}"
+          version="${{ inputs.tag }}"
+          version="${version#v}"
+          release_sha="$(git rev-parse HEAD)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
           workspace_version="$(awk '/^\[workspace.package\]/{s=1;next} /^\[/{s=0} s && /^version[[:space:]]*=/{gsub(/.*"/,"");gsub(/".*/,"");print;exit}' Cargo.toml)"
           [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
       - name: validate SDK versions and package contents
@@ -85,12 +89,13 @@ jobs:
       - name: build and push fixed-version images
         env:
           IMAGE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
         run: |
           set -euo pipefail
           api="ghcr.io/${GITHUB_REPOSITORY,,}"
           worker="$api/artifact-worker"
-          sha_tag="sha-${GITHUB_SHA::12}"
-          docker build --build-arg ARTIFACT_GIT_SHA="$GITHUB_SHA" -t "$api:$IMAGE_VERSION" -t "$api:$sha_tag" .
+          sha_tag="sha-${RELEASE_SHA::12}"
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$IMAGE_VERSION" -t "$api:$sha_tag" .
           docker build --build-arg ARTIFACT_GIT_SHA="$GITHUB_SHA" -f Dockerfile.worker -t "$worker:$IMAGE_VERSION" -t "$worker:$sha_tag" .
           docker push "$api:$IMAGE_VERSION"
           docker push "$api:$sha_tag"
