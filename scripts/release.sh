@@ -26,8 +26,8 @@ printf '[release-preflight] checking SDK package file lists\n'
 cargo package -p artifact-contract --list
 cargo package -p cognivance-artifact-client --list
 
-printf '[release-preflight] checking contract crate publishability (dry-run only)\n'
-cargo publish -p artifact-contract --dry-run --locked
+printf '[release-preflight] checking contract crate package (no publication)\n'
+cargo package -p artifact-contract --locked
 
 printf '[release-preflight] checking SDK consumer build with all TLS features\n'
 cargo check -p cognivance-artifact-client --all-features --locked
