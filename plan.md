@@ -49,7 +49,7 @@ scripts/release.sh 仅执行本地验证：
 - 工作区必须干净。
 - cargo fmt --all -- --check
 - 两个 SDK crate 的 package file list。
-- artifact-contract 的 cargo publish --dry-run。
+- artifact-contract 的 cargo package（只打包，不发布）。
 - Client 的 all-features build。
 
 该脚本不会发布 crates、镜像、Git tag 或 GitHub Release。
