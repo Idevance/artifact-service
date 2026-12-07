@@ -79,8 +79,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.validate.outputs.release_sha }}
           fetch-depth: 0
+      - name: verify selected tag still points to validated commit
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        run: |
+          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          test "$(git rev-list -n1 "$RELEASE_TAG")" = "$RELEASE_SHA"
       - uses: dtolnay/rust-toolchain@stable
       - name: verify crates.io credential is configured
         env:
