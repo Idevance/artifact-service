@@ -1,49 +1,103 @@
-name: release
+name: public release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing, reviewed release tag (for example v0.1.1)"
+        required: true
+        type: string
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: public-release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
-  publish-image:
-    name: build & publish image (GHCR)
+  validate:
+    name: validate release source and packages
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      # 两个镜像共用同一个 builder 阶段：第二个构建直接复用层缓存。
-      - name: build images
-        run: |
-          docker build \
-            --build-arg ARTIFACT_GIT_SHA=${GITHUB_SHA} \
-            -t ghcr.io/${{ github.repository }}:${GITHUB_REF_NAME} \
-            -t ghcr.io/${{ github.repository }}:latest .
-          docker build \
-            --build-arg ARTIFACT_GIT_SHA=${GITHUB_SHA} \
-            -f Dockerfile.worker \
-            -t ghcr.io/${{ github.repository }}/artifact-worker:${GITHUB_REF_NAME} \
-            -t ghcr.io/${{ github.repository }}/artifact-worker:latest .
-      - name: login GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-      - name: push
-        run: |
-          docker push ghcr.io/${{ github.repository }}:${GITHUB_REF_NAME}
-          docker push ghcr.io/${{ github.repository }}:latest
-          docker push ghcr.io/${{ github.repository }}/artifact-worker:${GITHUB_REF_NAME}
-          docker push ghcr.io/${{ github.repository }}/artifact-worker:latest
-
-  github-release:
-    name: github release
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: softprops/action-gh-release@v2
         with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: validate tag and main ancestry
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${{ inputs.tag }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be vMAJOR.MINOR.PATCH"; exit 1; }
+          git fetch origin main --no-tags
+          git merge-base --is-ancestor HEAD origin/main
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          workspace_version="$(awk '/^\[workspace.package\]/{s=1;next} /^\[/{s=0} s && /^version[[:space:]]*=/{gsub(/.*"/,"");gsub(/".*/,"");print;exit}' Cargo.toml)"
+          [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
+      - name: validate SDK versions and package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          contract="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="artifact-contract") | .version')"
+          client="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="cognivance-artifact-client") | .version')"
+          [[ "$contract" == "$client" ]] || { echo "SDK crate versions differ: $contract / $client"; exit 1; }
+          cargo package -p artifact-contract --list --allow-dirty
+          cargo package -p cognivance-artifact-client --list --allow-dirty
+          cargo publish -p artifact-contract --dry-run --locked
+          cargo check -p cognivance-artifact-client --all-features --locked
+
+  publish:
+    name: publish crates and GHCR images
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: release-public
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: verify crates.io credential is configured
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
+        run: |
+          test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES secret is required"; exit 1; }
+      - name: publish artifact-contract to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
+        run: cargo publish -p artifact-contract --locked
+      - name: wait for crates.io index propagation
+        run: sleep 30
+      - name: publish cognivance-artifact-client to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
+        run: cargo publish -p cognivance-artifact-client --locked
+      - name: login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: build and push fixed-version images
+        env:
+          IMAGE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          api="ghcr.io/${GITHUB_REPOSITORY,,}"
+          worker="$api/artifact-worker"
+          sha_tag="sha-${GITHUB_SHA::12}"
+          docker build --build-arg ARTIFACT_GIT_SHA="$GITHUB_SHA" -t "$api:$IMAGE_VERSION" -t "$api:$sha_tag" .
+          docker build --build-arg ARTIFACT_GIT_SHA="$GITHUB_SHA" -f Dockerfile.worker -t "$worker:$IMAGE_VERSION" -t "$worker:$sha_tag" .
+          docker push "$api:$IMAGE_VERSION"
+          docker push "$api:$sha_tag"
+          docker push "$worker:$IMAGE_VERSION"
+          docker push "$worker:$sha_tag"
+      - name: create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
           generate_release_notes: true
