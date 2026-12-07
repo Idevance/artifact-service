@@ -22,6 +22,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       release_sha: ${{ steps.version.outputs.release_sha }}
+      contract_published: ${{ steps.preflight.outputs.contract_published }}
+      client_published: ${{ steps.preflight.outputs.client_published }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,29 +46,66 @@ jobs:
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
           workspace_version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -n1)"
           [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
-      - name: ensure public crate names are unclaimed
-        shell: bash
-        run: |
-          set -euo pipefail
-          for crate in artifact-contract cognivance-artifact-client; do
-            status="$(curl -sS -o /tmp/crates-io-name-check.json -w '%{http_code}' -H 'User-Agent: smark-artifact-service-release-check' "https://crates.io/api/v1/crates/$crate")"
-            case "$status" in
-              404) echo "$crate: name is currently unclaimed" ;;
-              200) echo "$crate already exists on crates.io; stop and review ownership/version migration" >&2; exit 1 ;;
-              *) echo "crates.io name check failed for $crate (HTTP $status)" >&2; exit 1 ;;
-            esac
-          done
       - name: validate SDK versions and package contents
+        id: packages
         shell: bash
         run: |
           set -euo pipefail
           contract="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="artifact-contract") | .version')"
           client="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="cognivance-artifact-client") | .version')"
           [[ "$contract" == "$client" ]] || { echo "SDK crate versions differ: $contract / $client"; exit 1; }
-          cargo package -p artifact-contract --list --allow-dirty
-          cargo package -p cognivance-artifact-client --list --allow-dirty
+          echo "sdk_version=$contract" >> "$GITHUB_OUTPUT"
+          cargo package -p artifact-contract --list --locked
+          cargo package -p cognivance-artifact-client --list --locked
           cargo publish -p artifact-contract --dry-run --locked
+          cargo package -p cognivance-artifact-client --no-verify --locked
           cargo check -p cognivance-artifact-client --all-features --locked
+      - name: verify crates.io ownership and immutable version checksums
+        id: preflight
+        env:
+          SDK_VERSION: ${{ steps.packages.outputs.sdk_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_crate() {
+            local crate="$1" response status repository checksum
+            response="$(mktemp)"
+            status="$(curl -sS -o "$response" -w '%{http_code}' -H 'User-Agent: smark-artifact-service-release-check' "https://crates.io/api/v1/crates/$crate")"
+            case "$status" in
+              404)
+                echo "${crate}_published=false" >> "$GITHUB_OUTPUT"
+                ;;
+              200)
+                repository="$(jq -r '.crate.repository // empty' "$response")"
+                if [[ "$repository" != "https://github.com/luqizheng/smark-artifact-service" ]]; then
+                  echo "$crate is already owned by a different source repository; refusing publication" >&2
+                  rm -f "$response"
+                  exit 1
+                fi
+                checksum="$(jq -r --arg version "$SDK_VERSION" '.versions[]? | select(.num == $version) | .checksum' "$response" | head -n1)"
+                if [[ -n "$checksum" ]]; then
+                  local_file="target/package/$crate-$SDK_VERSION.crate"
+                  local_checksum="$(sha256sum "$local_file" | awk '{print $1}')"
+                  if [[ "$checksum" != "$local_checksum" ]]; then
+                    echo "$crate $SDK_VERSION already exists with a different checksum; refusing immutable-version overwrite" >&2
+                    rm -f "$response"
+                    exit 1
+                  fi
+                  echo "${crate}_published=true" >> "$GITHUB_OUTPUT"
+                else
+                  echo "${crate}_published=false" >> "$GITHUB_OUTPUT"
+                fi
+                ;;
+              *)
+                echo "crates.io check failed for $crate (HTTP $status)" >&2
+                rm -f "$response"
+                exit 1
+                ;;
+            esac
+            rm -f "$response"
+          }
+          check_crate artifact-contract
+          check_crate cognivance-artifact-client
 
   publish:
     name: publish crates and GHCR images
@@ -95,17 +134,26 @@ jobs:
         run: |
           test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES secret is required"; exit 1; }
       - name: publish artifact-contract to crates.io
+        if: needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
         run: cargo publish -p artifact-contract --locked
       - name: wait for crates.io index propagation
-        run: sleep 30
+        if: needs.validate.outputs.contract_published != 'true'
+        run: |
+          for attempt in {1..30}; do
+            if curl -fsS -H 'User-Agent: smark-artifact-service-release-check' https://crates.io/api/v1/crates/artifact-contract >/dev/null; then
+              break
+            fi
+            sleep 10
+          done
       - name: publish cognivance-artifact-client to crates.io
+        if: needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES }}
         run: cargo publish -p cognivance-artifact-client --locked
       - name: login GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: build and push fixed-version images
         env:
           IMAGE_VERSION: ${{ needs.validate.outputs.version }}
