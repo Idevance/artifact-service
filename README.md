@@ -113,7 +113,7 @@ cognivance-artifact-client = { version = "0.1", default-features = false, featur
 发布与分发统一使用 GitHub 原生能力：
 
 - Rust SDK：`artifact-contract` 与 `cognivance-artifact-client` 发布到 crates.io，顺序固定为 Contract → Client。
-- Docker 镜像：发布到 GHCR，使用不可变的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。
+- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。标签是否可变取决于 GHCR package/tag protection 设置，发布前必须核验。
 - GitHub Release：由同一手动发布工作流创建。
 - 凭证：crates.io 使用仓库 Actions Secret `CRATES`（映射为 `CARGO_REGISTRY_TOKEN`）；GHCR 使用内置 `GITHUB_TOKEN`，不需要 Docker Hub 用户名或密钥。
 - 发布入口：`.github/workflows/release.yml` 的 `workflow_dispatch`，必须明确指定已审查的 `vMAJOR.MINOR.PATCH` tag。工作流校验 tag 对应提交属于 `main` 历史。
