@@ -25,9 +25,9 @@
 
 1. 操作者明确输入已审查的 vMAJOR.MINOR.PATCH tag。
 2. Validate job checkout 精确 tag，校验 tag 格式、tag commit 位于 main 历史、服务版本与 tag 一致。
-3. Validate job 检查 SDK crate 版本一致、package 文件清单、Contract dry-run 与 Client all-features build。
+3. Validate job 检查 SDK crate 版本一致、package 文件清单、Contract 完整打包验证与 Client all-features build；并检查 crates.io crate 归属及版本归档 SHA-256。
 4. Publish job 绑定 GitHub Environment release-public，等待 Environment 审批后执行。
-5. 按 Contract → Client 顺序发布 crates.io。
+5. 按 Contract → Client 顺序发布 crates.io；重跑时只有仓库归属与当前版本归档校验和完全匹配才跳过，冲突即 fail-closed。
 6. 构建并推送 GHCR 固定版本与 SHA 标签。
 7. 创建 GitHub Release。
 
@@ -63,7 +63,7 @@ scripts/release.sh 仅执行本地验证：
 - [x] 将原 tag 自动发布工作流改为手动 workflow_dispatch。
 - [x] 工作流绑定 release-public Environment。
 - [x] README 与 AI-PM SDK integration guide 更新为 crates.io。
-- [x] 本地 release 脚本降级为只读预检。
+- [x] 本地 release 脚本降级为只读预检，使用 cargo package，不执行 publish。\n- [x] crates.io 发布预检增加仓库归属与不可变版本 checksum 校验，支持安全重试。
 - [ ] 确认 crates.io 上两个 crate 名称可用且未被他人占用。
 - [ ] 完成本地 Cargo package / dry-run 与全量 workspace CI。
 - [ ] 配置并验证 GitHub Environment required reviewers、CRATES secret 与 GHCR 权限。
