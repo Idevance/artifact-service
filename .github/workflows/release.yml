@@ -69,12 +69,17 @@ jobs:
         run: |
           set -euo pipefail
           check_crate() {
-            local crate="$1" response status repository checksum
+            local crate="$1" output_name response status repository checksum
+            case "$crate" in
+              artifact-contract) output_name="contract_published" ;;
+              cognivance-artifact-client) output_name="client_published" ;;
+              *) echo "unexpected crate: $crate" >&2; return 1 ;;
+            esac
             response="$(mktemp)"
             status="$(curl -sS -o "$response" -w '%{http_code}' -H 'User-Agent: smark-artifact-service-release-check' "https://crates.io/api/v1/crates/$crate")"
             case "$status" in
               404)
-                echo "${crate}_published=false" >> "$GITHUB_OUTPUT"
+                echo "${output_name}=false" >> "$GITHUB_OUTPUT"
                 ;;
               200)
                 repository="$(jq -r '.crate.repository // empty' "$response")"
@@ -92,7 +97,7 @@ jobs:
                     rm -f "$response"
                     exit 1
                   fi
-                  echo "${crate}_published=true" >> "$GITHUB_OUTPUT"
+                  echo "${output_name}=true" >> "$GITHUB_OUTPUT"
                 else
                   echo "${crate}_published=false" >> "$GITHUB_OUTPUT"
                 fi
