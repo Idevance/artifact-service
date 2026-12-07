@@ -1,98 +1,78 @@
-# 计划（已决定、暂不实施的工作）
+# 发布治理与实施状态
 
-记录已经决定但**现在不做**的事项：为什么不做、动工前要满足什么、方案要点、怎样算做完。
-已经实施的发布路径是 `scripts/release.sh`（内网）；接入方式见
-`docs/integration/ai-pm-sdk-integration.md`。
+本文记录 Artifact Service 的发布渠道、触发条件与尚未完成的外部准备事项。
 
----
+## 1. 已确认的发布决策（2026-12-08）
 
-## 1. GitHub Actions 发布到公网
-
-| | |
-|---|---|
-| 状态 | **暂不实施**（2026-11-29 决定） |
-| 已覆盖的部分 | 内网发布：`scripts/release.sh`（SDK → kellnr，镜像 → 内网 Harbor） |
-| 未覆盖的部分 | SDK 没有任何公网发布路径；镜像的公网发布只有现存的 `release.yml`（见 1.1） |
-
-### 1.1 现状（动工前必须知道）
-
-- `.github/workflows/release.yml` **现在就会**在推送 `v*` tag 时把 `artifact-api`、
-  `artifact-worker` 镜像推到 `ghcr.io/<仓库>`（同时推可变的 `latest`），并创建
-  GitHub Release。也就是说镜像的“公网发布”其实已经存在一条未受保护的通道。
-  在本方案定稿之前**不要推送 `v*` tag**；是否先停用这个 workflow 需要单独裁决。
-- SDK 两个 crate 的 `publish = ["kellnr"]` 明确禁止发到 crates.io（cargo 实测：
-  `cargo publish --registry crates-io` 直接报 "cannot be published"）。
-- 公网 runner 访问不了内网（kellnr、Harbor），所以内网目标永远只能由发布机上的
-  本地脚本发布——这与 lmms 的双 registry 约定一致（`docs/releases/dual-registry-release.md`）。
-
-### 1.2 目标
-
-与平台约定对齐：**GitHub Actions 只发公网目标，触发器是 `v*` tag**。
-
-| 制品 | 公网目标 | 备注 |
+| 制品 | 正式分发目标 | 认证 |
 |---|---|---|
-| `artifact-contract`、`cognivance-artifact-client` | crates.io | 顺序固定：先 contract 后 client |
-| `artifact-api`、`artifact-worker` 镜像 | GHCR 或 Docker Hub（待裁决，见 1.5） | 固定标签，不推可变 `latest` |
+| artifact-contract | crates.io | GitHub Actions Secret CRATES → CARGO_REGISTRY_TOKEN |
+| cognivance-artifact-client | crates.io | 同上 |
+| artifact-api 镜像 | GHCR | GitHub 内置 GITHUB_TOKEN |
+| artifact-worker 镜像 | GHCR | GitHub 内置 GITHUB_TOKEN |
+| GitHub Release | 当前 Artifact Service 仓库 | GitHub 内置 GITHUB_TOKEN |
 
-### 1.3 前置条件（都是仓库之外的人工动作）
+- crate 发布顺序固定为 artifact-contract → cognivance-artifact-client。
+- 不使用 Kellnr 作为 SDK 的默认或备用分发渠道。
+- 不使用 Docker Hub；不需要 DOCKER_USER_NAME / DOCKER_KEY。
+- GHCR 镜像只发布不可变的版本标签与 sha-<12位> 标签，不推送 latest。
+- 不允许 push tag 自动触发发布；发布只允许由人工手动 dispatch。
+- 正式发布属于不可逆外部操作，代码准备与 CI 通过不构成发布授权。
 
-1. **crate 命名**。`artifact-client` / `artifact-contract` 在 crates.io 上要么已被占用、
-   要么过于通用。建议改成 `smark-artifact-client` / `smark-artifact-contract`，同时保留
-   `[lib] name`，调用方的 `use artifact_client::…` 不变。
-   （2026-11-29 更新：client 已随更名 PR #27 定为 `cognivance-artifact-client`，未保留
-   `[lib] name`，调用方写 `use cognivance_artifact_client::…`。`artifact-contract` 裁决
-   **不改名**：两个 crate 已以旧名发布到 kellnr（`artifact-client@0.1.0` /
-   `artifact-contract@0.1.0`，不可删除），已发布的 client 与调用方锁文件都依赖
-   `artifact-contract`，而调用方不直接引用它——再改名只会在 kellnr 上多留一个孤儿。
-   另：`cognivance-artifact-client` 尚未发布到 kellnr，调用方目前依赖的是旧名
-   `artifact-client@0.1.0`，见 1.5 #5。）
-   **这件事必须在第一次发布到 kellnr 之前定下来**：kellnr 上的 crate 名与版本发布后
-   不可删除，内网调用方一旦依赖了旧名字就只能再发一个新名字。
-2. **`publish` 字段**改为 `publish = ["kellnr", "crates-io"]`：两个目标都放行，其他
-   registry 仍然禁止（cargo 实测：列表里可以用保留名 `crates-io`）。
-3. **Secrets**：`CARGO_REGISTRY_TOKEN`（crates.io 令牌，cargo 会自动读取）；若选 Docker
-   Hub 还需要 `DOCKER_USER_NAME` / `DOCKER_KEY`；GHCR 用内置的 `GITHUB_TOKEN`。
-4. **GitHub Environment** `release-public`，配置 required reviewers 作为发布闸门。
-5. 公网镜像仓库的 namespace 与可见性；核对 LICENSE（Apache-2.0）与 NOTICE。
-6. 发布机要能拿到 tag 对应的 commit（内网访问 GitHub 需要代理）。
+## 2. 工作流
 
-### 1.4 方案要点
+入口：.github/workflows/release.yml
 
-- **触发与流水线**：创建 `v*` tag → `validate` → `publish-crates` → `publish-images` →
-  `github-release`。checkout 必须是 tag 对应的 commit，并校验该 commit 在 `main` 的历史里；
-  非 semver 的 `v*` tag 直接拒绝。PR 与手动 `workflow_dispatch` 只做 dry-run。
-- **crates**：先 `artifact-contract` 再 `cognivance-artifact-client`，`cargo publish --locked`
-  （不带 `--registry`，即 crates.io 默认源）；目标版本已存在视为成功（幂等）。
-  发布前核对两个 crate 版本一致，且 workspace 依赖表里 contract 的版本等于即将发布的版本
-  （`scripts/release.sh` 已有同样的校验，抽成共用逻辑）。
-- **镜像**：`docker buildx` 多平台（至少 `linux/amd64`，`arm64` 视部署需要），标签为
-  `X.Y.Z` 与 `sha-<12位>`；附带 provenance 与 SBOM 证明。不推 `latest`——它修正了
-  现有 `release.yml` 的已知问题（可变 `latest`）。镜像 tag 不带 `v`，与内网及平台约定一致。
-- **防呆**：发布 job 绑定 `release-public` Environment；任何一步失败都不得把剩余目标
-  报成成功；内网与公网的版本对应关系在发布报告里人工登记（CI 感知不到内网状态）。
-- **发布报告**：列出各制品在公网的目标地址与摘要（crate 版本号、镜像 digest）。
+1. 操作者明确输入已审查的 vMAJOR.MINOR.PATCH tag。
+2. Validate job checkout 精确 tag，校验 tag 格式、tag commit 位于 main 历史、服务版本与 tag 一致。
+3. Validate job 检查 SDK crate 版本一致、package 文件清单、Contract dry-run 与 Client all-features build。
+4. Publish job 绑定 GitHub Environment release-public，等待 Environment 审批后执行。
+5. 按 Contract → Client 顺序发布 crates.io。
+6. 构建并推送 GHCR 固定版本与 SHA 标签。
+7. 创建 GitHub Release。
 
-### 1.5 开放裁决
+### 外部配置前置条件
 
-| # | 问题 | 建议 |
-|---|---|---|
-| 1 | 公网镜像仓库用 GHCR 还是 Docker Hub | GHCR：零额外凭证，且 `release.yml` 已在用；只有下游明确需要 Docker Hub 才换 |
-| 2 | 现有 `release.yml` 是停用、还是并入新 workflow | 并入：新 workflow 就是它的加严版（Environment 闸门、固定标签、加 crates） |
-| 3 | crate 公开名 | 内网已定：`cognivance-artifact-client` / `artifact-contract`（见 1.3 #1）；`artifact-contract` 在 crates.io 是否可用，动工时再核 |
-| 4 | 是否公开仓库本身 | SDK 文档链接与 JWKS 等内部地址目前写在公开文档里，需要先确认可公开的范围 |
-| 5 | SDK 新名与已发布旧名的衔接 | 待裁决：kellnr 与调用方仍在 `artifact-client@0.1.0`。迁移调用方并发 `cognivance-artifact-client`（旧名成为孤儿），或把 SDK 改回 `artifact-client`（放弃该 crate 的品牌统一） |
+在任何人运行发布工作流之前，仓库管理员必须：
 
-### 1.6 验收标准
+- 在 GitHub Repository Settings → Environments 创建 release-public。
+- 为该 Environment 配置 required reviewers，并限制可部署分支/标签（至少只允许受信任的 main 历史 tag）。
+- 在 Actions Secrets 中配置 CRATES，值为 crates.io API token。
+- 确认 GHCR package 可由该仓库的 GITHUB_TOKEN 写入，并配置镜像可见性。
 
-- 推送一个测试 tag 后，`validate` 通过、两个 crate 以正确顺序出现在 crates.io，
-  镜像以固定标签出现在所选公网仓库，GitHub Release 自动生成且带摘要。
-- 同一个 tag 重跑流水线：全部步骤幂等，不产生第二个版本或第二个 digest 不同的固定标签。
-- 没有 required reviewer 批准时，发布 job 不执行。
-- 临时仓库里验证过：`publish = ["kellnr", "crates-io"]` 之外的多余 registry 仍被 cargo 拒绝。
+工作流文件引用 Environment，但不会替仓库创建 required reviewers 规则。如果 Environment 尚未配置保护规则，不得运行发布工作流。
 
-### 1.7 实施步骤（估计）
+## 3. 本地预检
 
-1. 改名与 `publish` 字段（含 `sdk_has_no_internal_aipm_dependencies` 等静态测试的更新）。
-2. 新增 `.github/workflows/release-public.yml`，停用或收编 `release.yml`。
-3. 配置 Environment 与 Secrets；用一个预发布版本（如 `0.0.1-rc.1`）走通全流程。
-4. 更新 README 的发布章节与本文档的状态。
+scripts/release.sh 仅执行本地验证：
+
+- 工作区必须干净。
+- cargo fmt --all -- --check
+- 两个 SDK crate 的 package file list。
+- artifact-contract 的 cargo publish --dry-run。
+- Client 的 all-features build。
+
+该脚本不会发布 crates、镜像、Git tag 或 GitHub Release。
+
+## 4. 当前实施状态
+
+- [x] workspace dependency 移除 Kellnr registry 绑定。
+- [x] 两个 SDK crate 的 publish 范围改为仅 crates-io。
+- [x] 移除仓库内 .cargo/config.toml 的 Kellnr endpoint。
+- [x] 为两个 SDK package 增加独立 README 与 docs.rs metadata。
+- [x] 将原 tag 自动发布工作流改为手动 workflow_dispatch。
+- [x] 工作流绑定 release-public Environment。
+- [x] README 与 AI-PM SDK integration guide 更新为 crates.io。
+- [x] 本地 release 脚本降级为只读预检。
+- [ ] 确认 crates.io 上两个 crate 名称可用且未被他人占用。
+- [ ] 完成本地 Cargo package / dry-run 与全量 workspace CI。
+- [ ] 配置并验证 GitHub Environment required reviewers、CRATES secret 与 GHCR 权限。
+- [ ] 单独审批后执行第一次正式发布。
+
+## 5. 风险与约束
+
+- crates.io 发布版本不可覆盖或删除。第一次发布前必须完成 API、文档、license、package contents、依赖闭包与消费者编译验收。
+- 目前两个 crate 仍为 0.1.0；版本是否适合首次公开发布，需要与 SDK API 稳定性评审一起确认。
+- crates.io crate 名称占用状态尚未通过 crates.io API 的权威结果确认；发布工作流不得被视为已可直接执行。
+- 当前 Artifact Service 仍为 DEV / 受控联调状态；公开 SDK 不等于服务获准生产部署。
+- 本次 PR 不执行 crate publication、Docker push、tag 创建或 GitHub Release。
