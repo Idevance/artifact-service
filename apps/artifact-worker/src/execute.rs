@@ -42,10 +42,7 @@ use crate::seecode_adapter::{
 /// 执行循环轮询间隔（与 claim 窗口解耦；claim 自身有 SKIP LOCKED 去重）。
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
-/// 心跳信号。
-#[derive(Debug)]
-/// 确保执行 Future 被取消/丢弃时，不会把 heartbeat JoinHandle detach。
-struct AbortOnDrop(tokio::task::JoinHandle<()>);
+/// Ensures a spawned heartbeat task is aborted when its owner is dropped.
 
 impl AbortOnDrop {
     fn abort(&self) {
@@ -59,6 +56,8 @@ impl Drop for AbortOnDrop {
     }
 }
 
+/// 心跳信号。
+#[derive(Debug)]
 enum HeartbeatSignal {
     /// 取消请求已登记：停止执行并 confirm_cancelled。
     Cancel,
@@ -538,6 +537,7 @@ mod heartbeat_guard_tests {
 
     #[tokio::test]
     async fn dropping_guard_aborts_heartbeat_task() {
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
         let (dropped_tx, dropped_rx) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(async move {
             struct NotifyOnDrop(Option<tokio::sync::oneshot::Sender<()>>);
@@ -549,10 +549,16 @@ mod heartbeat_guard_tests {
                 }
             }
             let _notify = NotifyOnDrop(Some(dropped_tx));
+            let _ = started_tx.send(());
             pending::<()>().await;
         });
 
-        drop(AbortOnDrop(task));
+        let guard = AbortOnDrop(task);
+        tokio::time::timeout(Duration::from_secs(1), started_rx)
+            .await
+            .expect("heartbeat task should start")
+            .expect("start notification should be sent");
+        drop(guard);
         tokio::time::timeout(Duration::from_secs(1), dropped_rx)
             .await
             .expect("heartbeat task should be aborted promptly")
