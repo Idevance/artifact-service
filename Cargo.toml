@@ -22,7 +22,7 @@ artifact-domain = { path = "crates/artifact-domain" }
 artifact-application = { path = "crates/artifact-application" }
 artifact-infrastructure = { path = "crates/artifact-infrastructure" }
 # contract 与 client 成对发布给 AI-PM：带版本号，打包时 Cargo 才会把 path 依赖改写为版本依赖。
-artifact-contract = { path = "crates/artifact-contract", version = "0.1.0", registry = "kellnr" }
+artifact-contract = { path = "crates/artifact-contract", version = "0.1.0" }
 cognivance-artifact-client = { path = "crates/cognivance-artifact-client", version = "0.1.0" }
 
 axum = { version = "0.8", features = ["multipart"] }
