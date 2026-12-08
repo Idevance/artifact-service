@@ -3,7 +3,7 @@
 use artifact_application::{ArtifactService, DelegationVerifier, GeneratorService};
 use artifact_infrastructure::delegation::ClosedDelegationVerifier;
 use artifact_infrastructure::postgres::{
-    PgArtifactRepository, PgAuditSink, PgGeneratorRepository, PgIdempotencyStore, PgJobRepository,
+    PgArtifactRepository, PgAuditSink, PgGeneratorRepository, PgJobRepository,
     PgKeyedArtifactCreator, PgKeyedGenerationJobCreator, PgReferenceRepository,
     PgUnkeyedArtifactCreator, PgVersionRepository,
 };
@@ -147,7 +147,6 @@ fn app_state_with_deps(
         jobs: Arc::new(PgJobRepository { pool: pool.clone() }),
         generators: Arc::new(PgGeneratorRepository { pool: pool.clone() }),
         storage,
-        idempotency: Arc::new(PgIdempotencyStore { pool: pool.clone() }),
         keyed_create: Arc::new(PgKeyedArtifactCreator { pool: pool.clone() }),
         unkeyed_create: Arc::new(PgUnkeyedArtifactCreator { pool: pool.clone() }),
         keyed_jobs: Arc::new(PgKeyedGenerationJobCreator { pool: pool.clone() }),
