@@ -70,7 +70,17 @@ pub async fn spawn_app_with_storage(
     verifier: Arc<dyn DelegationVerifier>,
     storage: Arc<dyn artifact_application::StoragePort>,
 ) -> String {
-    let state = artifact_api::app_state_with_storage(pool, verifier, storage);
+    spawn_app_with_storage_mode(pool, verifier, storage, "file_service_adapter").await
+}
+
+/// WP-AS-05：显式注入真实装配模式，验证 /v1/ready 与 storage adapter 一致。
+pub async fn spawn_app_with_storage_mode(
+    pool: sqlx::PgPool,
+    verifier: Arc<dyn DelegationVerifier>,
+    storage: Arc<dyn artifact_application::StoragePort>,
+    storage_mode: &'static str,
+) -> String {
+    let state = artifact_api::app_state_with_storage_mode(pool, verifier, storage, storage_mode);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {

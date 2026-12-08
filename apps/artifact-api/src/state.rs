@@ -131,7 +131,17 @@ pub fn app_state_with_storage(
     verifier: Arc<dyn DelegationVerifier>,
     storage: Arc<dyn artifact_application::StoragePort>,
 ) -> AppState {
-    app_state_with_deps(pool, verifier, storage, "file_service_adapter")
+    app_state_with_storage_mode(pool, verifier, storage, "file_service_adapter")
+}
+
+/// 生产装配入口：保留 storage_from_config 的实际模式，供 /v1/ready 如实上报。
+pub fn app_state_with_storage_mode(
+    pool: PgPool,
+    verifier: Arc<dyn DelegationVerifier>,
+    storage: Arc<dyn artifact_application::StoragePort>,
+    storage_mode: &'static str,
+) -> AppState {
+    app_state_with_deps(pool, verifier, storage, storage_mode)
 }
 
 fn app_state_with_deps(
