@@ -29,6 +29,54 @@ async fn ready_reports_database_and_blocked_storage(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(migrations = "../migrations")]
+async fn ready_reports_configured_file_service_adapter(pool: sqlx::PgPool) {
+    let settings = artifact_api::FileServiceSettings {
+        file_service_url: "https://files.example.test".into(),
+        token_service_url: "https://tokens.example.test".into(),
+        bootstrap_token: "test-bootstrap-token".into(),
+        upload_max_bytes: 1024 * 1024,
+        request_timeout: std::time::Duration::from_secs(2),
+        allow_internal_http: false,
+    };
+    let (storage, mode) = artifact_api::storage_from_config(Some(&settings));
+    assert_eq!(mode, "file_service_adapter");
+    let base = common::spawn_app_with_storage_mode(
+        pool,
+        artifact_api::default_verifier(),
+        storage,
+        mode,
+    )
+    .await;
+    let client = ArtifactClient::new(ArtifactClientConfig::new(&base)).unwrap();
+    let ready = client.ready().await.unwrap();
+    assert_eq!(ready.components.file_storage, "file_service_adapter");
+}
+
+#[sqlx::test(migrations = "../migrations")]
+async fn ready_reports_invalid_file_service_configuration(pool: sqlx::PgPool) {
+    let settings = artifact_api::FileServiceSettings {
+        file_service_url: "http://files.example.test".into(),
+        token_service_url: "https://tokens.example.test".into(),
+        bootstrap_token: "test-bootstrap-token".into(),
+        upload_max_bytes: 1024 * 1024,
+        request_timeout: std::time::Duration::from_secs(2),
+        allow_internal_http: false,
+    };
+    let (storage, mode) = artifact_api::storage_from_config(Some(&settings));
+    assert_eq!(mode, "protocol_blocked_config_invalid");
+    let base = common::spawn_app_with_storage_mode(
+        pool,
+        artifact_api::default_verifier(),
+        storage,
+        mode,
+    )
+    .await;
+    let client = ArtifactClient::new(ArtifactClientConfig::new(&base)).unwrap();
+    let ready = client.ready().await.unwrap();
+    assert_eq!(ready.components.file_storage, "protocol_blocked_config_invalid");
+}
+
+#[sqlx::test(migrations = "../migrations")]
 async fn generators_report_unavailable_adapters(pool: sqlx::PgPool) {
     let verifier = common::verifier_with(&[(
         common::GENERATORS_TOKEN,
