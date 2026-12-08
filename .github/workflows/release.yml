@@ -144,7 +144,7 @@ jobs:
           check_crate cognivance-artifact-client
 
   publish:
-    name: publish crates and GHCR images
+    name: publish SDK and/or GHCR images
     needs: validate
     runs-on: ubuntu-latest
     environment: release-public
@@ -430,7 +430,7 @@ jobs:
           publish_exact_tag "$worker:$staging_tag" "$worker:$sha_tag"
 
   create-release:
-    if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
+    if: inputs.mode == 'publish'
     name: create GitHub Release
     needs: publish
     runs-on: ubuntu-latest
