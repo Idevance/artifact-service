@@ -58,8 +58,13 @@ jobs:
           echo "sdk_version=$contract" >> "$GITHUB_OUTPUT"
           cargo package -p artifact-contract --list --locked
           cargo package -p cognivance-artifact-client --list --locked
-          cargo package -p artifact-contract --locked
-          cargo package -p cognivance-artifact-client --no-verify --locked
+          # Package both SDK crates in one Cargo invocation. The client has a
+          # path+version dependency on artifact-contract; during first publish
+          # that version is not yet in crates.io, so packaging the client alone
+          # cannot resolve it from the registry. The joint package operation
+          # resolves the local workspace dependency and creates both archives
+          # for the checksum preflight below.
+          cargo package -p artifact-contract -p cognivance-artifact-client --locked
           cargo check -p cognivance-artifact-client --all-features --locked
       - name: verify crates.io ownership and immutable version checksums
         id: preflight
