@@ -113,7 +113,7 @@ cognivance-artifact-client = { version = "0.1", default-features = false, featur
 发布与分发统一使用 GitHub 原生能力：
 
 - Rust SDK：`artifact-contract` 与 `cognivance-artifact-client` 发布到 crates.io，顺序固定为 Contract → Client。
-- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。两个 Package（`ghcr.io/luqizheng/smark-artifact-service`、`ghcr.io/luqizheng/artifact-worker`）目标可见性均为 Public；首次推送创建后必须立即核验可见性、仓库关联和最小写入/管理权限。GHCR 当前未证明具备 Registry 强制的 per-tag immutability；工作流 digest guard 不能防止外部写入者竞态或覆盖，消费者应优先按 digest 拉取。
+- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。两个 Package（`ghcr.io/luqizheng/smark-artifact-service`、`ghcr.io/luqizheng/artifact-worker`）目标可见性均为 Public。首次发布必须分两阶段：先以 `mode=bootstrap-ghcr` 仅创建 GHCR Package（不发布 crates、不创建 GitHub Release）；由于个人账号 Package 首次发布默认为 Private，随后必须在 GitHub UI 将两个 Package 改为 Public，并核验仓库关联与最小写入/管理权限；最后以 `mode=publish` 正式发布。`publish` 模式会先匿名拉取两个 bootstrap 标签，验证 Public 可读后才开始 crates.io 发布。GHCR 当前未证明具备 Registry 强制的 per-tag immutability；工作流 digest guard 不能防止外部写入者竞态或覆盖，消费者应优先按 digest 拉取。
 - GitHub Release：由同一手动发布工作流创建。
 - 凭证：crates.io 使用 GitHub Environment `release-public` 下的 Environment Secret `CRATES_RELEASE_PUBLIC`（映射为 `CARGO_REGISTRY_TOKEN`）；不得改用 Repository Secret。GHCR 使用发布 job 的内置 `GITHUB_TOKEN`，不需要 Docker Hub 用户名或密钥。
 - 发布入口：`.github/workflows/release.yml` 的 `workflow_dispatch`，必须明确指定已审查的 `vMAJOR.MINOR.PATCH` tag。工作流校验 tag 对应提交属于 `main` 历史。
