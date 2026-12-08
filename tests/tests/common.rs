@@ -80,8 +80,7 @@ pub async fn spawn_app_with_storage_mode(
     storage: Arc<dyn artifact_application::StoragePort>,
     storage_mode: &'static str,
 ) -> String {
-    let state =
-        artifact_api::app_state_with_storage_mode(pool, verifier, storage, storage_mode);
+    let state = artifact_api::app_state_with_storage_mode(pool, verifier, storage, storage_mode);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
