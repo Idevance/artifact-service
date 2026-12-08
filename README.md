@@ -113,11 +113,11 @@ cognivance-artifact-client = { version = "0.1", default-features = false, featur
 发布与分发统一使用 GitHub 原生能力：
 
 - Rust SDK：`artifact-contract` 与 `cognivance-artifact-client` 发布到 crates.io，顺序固定为 Contract → Client。
-- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。标签是否可变取决于 GHCR package/tag protection 设置，发布前必须核验。
+- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。两个 Package（`ghcr.io/luqizheng/smark-artifact-service`、`ghcr.io/luqizheng/artifact-worker`）目标可见性均为 Public；首次推送创建后必须立即核验可见性、仓库关联和最小写入/管理权限。GHCR 当前未证明具备 Registry 强制的 per-tag immutability；工作流 digest guard 不能防止外部写入者竞态或覆盖，消费者应优先按 digest 拉取。
 - GitHub Release：由同一手动发布工作流创建。
-- 凭证：crates.io 使用仓库 Actions Secret `CRATES`（映射为 `CARGO_REGISTRY_TOKEN`）；GHCR 使用内置 `GITHUB_TOKEN`，不需要 Docker Hub 用户名或密钥。
+- 凭证：crates.io 使用 GitHub Environment `release-public` 下的 Environment Secret `CRATES_RELEASE_PUBLIC`（映射为 `CARGO_REGISTRY_TOKEN`）；不得改用 Repository Secret。GHCR 使用发布 job 的内置 `GITHUB_TOKEN`，不需要 Docker Hub 用户名或密钥。
 - 发布入口：`.github/workflows/release.yml` 的 `workflow_dispatch`，必须明确指定已审查的 `vMAJOR.MINOR.PATCH` tag。工作流校验 tag 对应提交属于 `main` 历史。
-- 发布闸门：运行前必须在 GitHub Repository Settings → Environments 创建 `release-public`，并配置 required reviewers。发布 job 绑定该 Environment；没有人工批准不得执行发布。
+- 发布闸门：发布 job 绑定 GitHub Environment `release-public`；该 Environment 的 Required reviewers 必须启用，Deployment branches 必须限制为 `main`。`CRATES_RELEASE_PUBLIC` 仅存放在该 Environment 中。GitHub Environment 的外部保护规则是 main-only 发布边界；工作流自身的分支检查仅作纵深防御。
 - 本地只允许执行预检：`bash scripts/release.sh`。脚本不会发布 crate、镜像、tag 或 GitHub Release。
 
 **重要：** 不要通过 push tag 触发发布；当前发布工作流只有手动触发。正式发布仍需单独授权。本次改造只准备发布通道，不会触发实际发布。
