@@ -73,7 +73,10 @@ async fn ready_reports_invalid_file_service_configuration(pool: sqlx::PgPool) {
     .await;
     let client = ArtifactClient::new(ArtifactClientConfig::new(&base)).unwrap();
     let ready = client.ready().await.unwrap();
-    assert_eq!(ready.components.file_storage, "protocol_blocked_config_invalid");
+    assert_eq!(
+        ready.components.file_storage,
+        "protocol_blocked_config_invalid"
+    );
 }
 
 #[sqlx::test(migrations = "../migrations")]
