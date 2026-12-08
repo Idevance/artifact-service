@@ -303,10 +303,45 @@ jobs:
           api="ghcr.io/${GITHUB_REPOSITORY,,}"
           worker="$api/artifact-worker"
           bootstrap_tag="bootstrap-${RELEASE_SHA::12}"
-          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$bootstrap_tag" .
-          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$bootstrap_tag" .
-          docker push "$api:$bootstrap_tag"
-          docker push "$worker:$bootstrap_tag"
+          candidate_tag="candidate-bootstrap-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$candidate_tag" .
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$candidate_tag" .
+          docker push "$api:$candidate_tag"
+          docker push "$worker:$candidate_tag"
+
+          inspect_digest() {
+            local ref="$1" output digest
+            if output="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>&1)"; then
+              digest="$(jq -r '.digest // empty' <<< "$output")"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "invalid digest for $ref: $output" >&2; return 2; }
+              printf '%s' "$digest"
+              return 0
+            fi
+            if grep -Eqi 'manifest unknown|MANIFEST_UNKNOWN|unexpected status from (HEAD|GET) request .*: 404 Not Found' <<< "$output"; then
+              return 1
+            fi
+            echo "registry inspection failed for $ref: $output" >&2
+            return 2
+          }
+
+          pin_bootstrap_tag() {
+            local source="$1" target="$2" expected actual rc
+            expected="$(inspect_digest "$source")" || { echo "cannot inspect $source" >&2; return 1; }
+            if actual="$(inspect_digest "$target")"; then
+              [[ "$actual" == "$expected" ]] || { echo "$target exists with a different digest; refusing overwrite" >&2; return 1; }
+              echo "$target already points to the expected digest"
+              return 0
+            else
+              rc=$?
+              [[ "$rc" -eq 1 ]] || { echo "cannot safely determine whether $target exists" >&2; return 1; }
+            fi
+            docker buildx imagetools create --tag "$target" "$source"
+            actual="$(inspect_digest "$target")" || { echo "cannot verify $target after creation" >&2; return 1; }
+            [[ "$actual" == "$expected" ]] || { echo "$target digest mismatch after creation" >&2; return 1; }
+          }
+
+          pin_bootstrap_tag "$api:$candidate_tag" "$api:$bootstrap_tag"
+          pin_bootstrap_tag "$worker:$candidate_tag" "$worker:$bootstrap_tag"
           echo "GHCR packages created. They are expected to be Private initially."
           echo "Set BOTH packages to Public and verify repository linkage and minimal write/admin access before dispatching mode=publish."
 
