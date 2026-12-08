@@ -11,13 +11,13 @@
 use std::fmt;
 use std::sync::Arc;
 
-use artifact_contract::{
+use chrono::{DateTime, Utc};
+use idevance_artifact_contract::{
     ArtifactPage, ArtifactVersionResponse, CreateArtifactRequest, CreateGenerationJobRequest,
     CreateReferenceRequest, CreateVersionSessionRequest, GeneratorResponse, HealthResponse,
     ListArtifactsQuery, ReadyResponse, ReferencePage, SetCurrentVersionRequest,
     UpdateArtifactRequest, VersionPage,
 };
-use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::client::{
@@ -211,7 +211,7 @@ impl DelegatingClient {
         &self,
         token: &DelegationToken,
         artifact_id: Uuid,
-    ) -> Result<artifact_contract::ArtifactResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::ArtifactResponse, SdkError> {
         self.client.get_artifact(artifact_id, &token.ctx()).await
     }
 
@@ -257,7 +257,7 @@ impl DelegatingClient {
         &self,
         token: &DelegationToken,
         job_id: Uuid,
-    ) -> Result<artifact_contract::GenerationJobResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::GenerationJobResponse, SdkError> {
         self.client.get_generation_job(job_id, &token.ctx()).await
     }
 
@@ -265,7 +265,7 @@ impl DelegatingClient {
         &self,
         token: &DelegationToken,
         caller_request_id: Uuid,
-    ) -> Result<artifact_contract::GenerationJobResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::GenerationJobResponse, SdkError> {
         self.client
             .get_generation_job_by_caller_request(caller_request_id, &token.ctx())
             .await
@@ -299,7 +299,7 @@ impl DelegatingClient {
         artifact_id: Uuid,
         request: UpdateArtifactRequest,
         options: WriteOptions,
-    ) -> Result<Delegated<artifact_contract::ArtifactResponse>, SdkError> {
+    ) -> Result<Delegated<idevance_artifact_contract::ArtifactResponse>, SdkError> {
         let prepared =
             self.client
                 .prepare_patch_artifact(artifact_id, &request, options.caller_request_id)?;
@@ -313,7 +313,7 @@ impl DelegatingClient {
         artifact_id: Uuid,
         request: SetCurrentVersionRequest,
         options: WriteOptions,
-    ) -> Result<Delegated<artifact_contract::ArtifactResponse>, SdkError> {
+    ) -> Result<Delegated<idevance_artifact_contract::ArtifactResponse>, SdkError> {
         let prepared = self.client.prepare_set_current_version(
             artifact_id,
             &request,
@@ -361,7 +361,7 @@ impl DelegatingClient {
         artifact_id: Uuid,
         request: CreateReferenceRequest,
         options: WriteOptions,
-    ) -> Result<Delegated<artifact_contract::ReferenceResponse>, SdkError> {
+    ) -> Result<Delegated<idevance_artifact_contract::ReferenceResponse>, SdkError> {
         let prepared = self.client.prepare_create_reference(
             artifact_id,
             &request,
@@ -408,7 +408,7 @@ impl DelegatingClient {
         grant: &Grant,
         job_id: Uuid,
         options: WriteOptions,
-    ) -> Result<Delegated<artifact_contract::GenerationJobResponse>, SdkError> {
+    ) -> Result<Delegated<idevance_artifact_contract::GenerationJobResponse>, SdkError> {
         let prepared = self
             .client
             .prepare_cancel_generation_job(job_id, options.caller_request_id)?;

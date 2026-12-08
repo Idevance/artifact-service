@@ -38,11 +38,11 @@ version = "0.1.1"
 dependencies = [
  "anyhow",
  "artifact-application",
- "artifact-contract",
  "artifact-domain",
  "artifact-infrastructure",
  "axum",
  "chrono",
+ "idevance-artifact-contract",
  "serde",
  "serde_json",
  "sha2",
@@ -60,28 +60,18 @@ dependencies = [
 name = "artifact-application"
 version = "0.1.1"
 dependencies = [
- "artifact-contract",
  "artifact-domain",
  "async-trait",
  "base64 0.22.1",
  "bytes",
  "chrono",
+ "idevance-artifact-contract",
  "serde_json",
  "sha2",
  "thiserror",
  "tokio",
  "tracing",
  "unicode-normalization",
- "uuid",
-]
-
-[[package]]
-name = "artifact-contract"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
  "uuid",
 ]
 
@@ -101,12 +91,12 @@ name = "artifact-infrastructure"
 version = "0.1.1"
 dependencies = [
  "artifact-application",
- "artifact-contract",
  "artifact-domain",
  "async-trait",
  "base64 0.22.1",
  "bytes",
  "chrono",
+ "idevance-artifact-contract",
  "jsonwebtoken",
  "reqwest",
  "serde",
@@ -126,7 +116,6 @@ version = "0.1.1"
 dependencies = [
  "artifact-api",
  "artifact-application",
- "artifact-contract",
  "artifact-domain",
  "artifact-infrastructure",
  "artifact-worker",
@@ -135,7 +124,8 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chrono",
- "cognivance-artifact-client",
+ "idevance-artifact-client",
+ "idevance-artifact-contract",
  "jsonwebtoken",
  "rand 0.8.8",
  "reqwest",
@@ -354,26 +344,6 @@ dependencies = [
  "serde",
  "wasm-bindgen",
  "windows-link",
-]
-
-[[package]]
-name = "cognivance-artifact-client"
-version = "0.1.0"
-dependencies = [
- "artifact-contract",
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "jsonwebtoken",
- "rand 0.8.8",
- "reqwest",
- "rsa",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
- "uuid",
 ]
 
 [[package]]
@@ -1020,6 +990,36 @@ dependencies = [
  "zerofrom",
  "zerotrie",
  "zerovec",
+]
+
+[[package]]
+name = "idevance-artifact-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "idevance-artifact-contract",
+ "jsonwebtoken",
+ "rand 0.8.8",
+ "reqwest",
+ "rsa",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "idevance-artifact-contract"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

@@ -1,12 +1,12 @@
 //! HTTP 错误映射与请求 ID 中间件。
 
-use artifact_contract::ErrorEnvelope;
 use artifact_domain::DomainError;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use idevance_artifact_contract::ErrorEnvelope;
 use uuid::Uuid;
 
 /// API 层错误类型：认证失败（无有效委托）、领域错误，或已组装好的错误信封。

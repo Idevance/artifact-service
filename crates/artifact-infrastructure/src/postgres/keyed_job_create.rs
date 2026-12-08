@@ -26,8 +26,8 @@ use artifact_application::port::keyed_job_create::{
 };
 use artifact_application::service::artifact::to_job_dto;
 use artifact_application::service::generation_fingerprint::CURRENT_JOB_FINGERPRINT_VERSION;
-use artifact_contract::GenerationJobResponse;
 use artifact_domain::GenerationJob;
+use idevance_artifact_contract::GenerationJobResponse;
 
 use super::{JOB_COLUMNS, JobRow};
 

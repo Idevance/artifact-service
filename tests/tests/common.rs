@@ -587,39 +587,39 @@ pub static SDK_KEY_ROTATED: LazyLock<String> = LazyLock::new(sdk_test_key_pem);
 pub static SDK_KEY_STRANGER: LazyLock<String> = LazyLock::new(sdk_test_key_pem);
 
 /// 一次业务委托的授权事实（固定 fixture 作用域，带 lmms_tid 追溯）。
-pub fn sdk_grant() -> cognivance_artifact_client::Grant {
-    cognivance_artifact_client::Grant::new(TENANT, PROJECT_1, "user-1", Uuid::from_u128(0xD31E))
+pub fn sdk_grant() -> idevance_artifact_client::Grant {
+    idevance_artifact_client::Grant::new(TENANT, PROJECT_1, "user-1", Uuid::from_u128(0xD31E))
         .lmms_tid(LMMS_TID.to_string())
 }
 
 /// 启动使用**生产验证器**的 API：JWKS 由进程内回环服务器发布。
-pub async fn spawn_live(pool: sqlx::PgPool, jwks: &cognivance_artifact_client::JwkSet) -> String {
+pub async fn spawn_live(pool: sqlx::PgPool, jwks: &idevance_artifact_client::JwkSet) -> String {
     let jwks_base = spawn_jwks(serde_json::to_value(jwks).unwrap()).await;
     spawn_app(pool, real_verifier(&jwks_base)).await
 }
 
-pub fn sdk_client(base: &str) -> cognivance_artifact_client::ArtifactClient {
-    cognivance_artifact_client::ArtifactClient::new(
-        cognivance_artifact_client::ArtifactClientConfig::new(base),
+pub fn sdk_client(base: &str) -> idevance_artifact_client::ArtifactClient {
+    idevance_artifact_client::ArtifactClient::new(
+        idevance_artifact_client::ArtifactClientConfig::new(base),
     )
     .unwrap()
 }
 
 pub fn delegating(
     base: &str,
-    signer: cognivance_artifact_client::SharedDelegationSigner,
-) -> cognivance_artifact_client::DelegatingClient {
-    cognivance_artifact_client::DelegatingClient::new(Arc::new(sdk_client(base)), signer)
+    signer: idevance_artifact_client::SharedDelegationSigner,
+) -> idevance_artifact_client::DelegatingClient {
+    idevance_artifact_client::DelegatingClient::new(Arc::new(sdk_client(base)), signer)
 }
 
 /// AI-PM 侧签发钩子的参考实现：先登记签发记录（“签发即写”），再调用内层纯签名。
 pub struct RecordingSigner {
-    inner: cognivance_artifact_client::Rs256Signer,
-    issued: Mutex<Vec<(cognivance_artifact_client::DelegationClaims, String)>>,
+    inner: idevance_artifact_client::Rs256Signer,
+    issued: Mutex<Vec<(idevance_artifact_client::DelegationClaims, String)>>,
 }
 
 impl RecordingSigner {
-    pub fn new(inner: cognivance_artifact_client::Rs256Signer) -> Arc<Self> {
+    pub fn new(inner: idevance_artifact_client::Rs256Signer) -> Arc<Self> {
         Arc::new(Self {
             inner,
             issued: Mutex::new(Vec::new()),
@@ -641,7 +641,7 @@ impl RecordingSigner {
 }
 
 #[async_trait]
-impl cognivance_artifact_client::DelegationSigner for RecordingSigner {
+impl idevance_artifact_client::DelegationSigner for RecordingSigner {
     fn issuer(&self) -> &str {
         self.inner.issuer()
     }
@@ -652,8 +652,8 @@ impl cognivance_artifact_client::DelegationSigner for RecordingSigner {
 
     async fn sign(
         &self,
-        claims: &cognivance_artifact_client::DelegationClaims,
-    ) -> Result<String, cognivance_artifact_client::SdkError> {
+        claims: &idevance_artifact_client::DelegationClaims,
+    ) -> Result<String, idevance_artifact_client::SdkError> {
         let token = self.inner.sign_claims(claims)?;
         self.issued
             .lock()
@@ -665,11 +665,11 @@ impl cognivance_artifact_client::DelegationSigner for RecordingSigner {
 
 /// 签发记录写不进去的钩子：必须不签发、不发请求（契约 §5.1 fail-closed）。
 pub struct RefusingSigner {
-    pub inner: cognivance_artifact_client::Rs256Signer,
+    pub inner: idevance_artifact_client::Rs256Signer,
 }
 
 #[async_trait]
-impl cognivance_artifact_client::DelegationSigner for RefusingSigner {
+impl idevance_artifact_client::DelegationSigner for RefusingSigner {
     fn issuer(&self) -> &str {
         self.inner.issuer()
     }
@@ -680,9 +680,9 @@ impl cognivance_artifact_client::DelegationSigner for RefusingSigner {
 
     async fn sign(
         &self,
-        _claims: &cognivance_artifact_client::DelegationClaims,
-    ) -> Result<String, cognivance_artifact_client::SdkError> {
-        Err(cognivance_artifact_client::SdkError::Delegation(
+        _claims: &idevance_artifact_client::DelegationClaims,
+    ) -> Result<String, idevance_artifact_client::SdkError> {
+        Err(idevance_artifact_client::SdkError::Delegation(
             "pm_delegation record could not be persisted".into(),
         ))
     }

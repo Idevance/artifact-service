@@ -1,16 +1,16 @@
-# cognivance-artifact-service
+# idevance-artifact-service
 
-> **Cognivance Artifact Service** —— 工程制品、可视化及 Artifact 服务。
+> **Idevance Artifact Service** —— 工程制品、可视化及 Artifact 服务。
 > *Intelligence that moves ideas forward. —— 让智能推动构想走向实现。*
 >
-> Cognivance 生态：主平台 **Cognivance**（`luqizheng/ai-pm`）· 执行管理 **cognivance-sem**（`luqizheng/smark-sem`）·
-> 制品服务 **cognivance-artifact-service**（本仓库；GitHub 仓库名暂为 `luqizheng/smark-artifact-service`，2026-11-29 项目更名）。
+> Idevance 生态：主平台 **Idevance AI-PM**（`Idevance/ai-pm`）· 执行管理 **idevance-sem**（`Idevance/sem`）·
+> 制品服务 **idevance-artifact-service**（本仓库 `Idevance/artifact-service`）。
 
-Cognivance **Artifact Service** —— Cognivance 生态的独立制品基础设施：Artifact / 不可变 Version /
+Idevance **Artifact Service** —— Idevance 生态的独立制品基础设施：Artifact / 不可变 Version /
 外部引用 / Generation Job 的元数据管理与版本化 API。
 文件正文由平台 file-service / RustFS 管理，本服务不持有长期对象存储凭据。
 
-架构基线（主平台仓库 `luqizheng/ai-pm` 的 `docs/architecture/smark-pm-architecture-decisions/`）：
+架构基线（主平台仓库 `Idevance/ai-pm` 的 `docs/architecture/smark-pm-architecture-decisions/`）：
 
 - `ADR-ART-001`：独立服务、PostgreSQL 元数据 + 对象存储正文、不可变版本
 - `ART-01`：V1 API / 数据模型 / 授权委托 / 错误码契约
@@ -25,10 +25,10 @@ apps/artifact-worker         独立 Worker（Job 协调维护 + 可选 SeeCode �
 crates/artifact-domain       领域模型与不变量（纯规则，无 IO）
 crates/artifact-application  端口（ports）与应用服务
 crates/artifact-infrastructure  PostgreSQL 仓储、fail-closed 验证器、LMMS File Service 适配器
-crates/artifact-contract     API DTO 与统一错误信封（与 openapi/openapi.yaml 契约测试对齐；不依赖服务内部 crate）
-crates/cognivance-artifact-client  独立 Rust SDK（Cognivance 平台调用；类型化客户端 + 委托签发，零平台 / 服务内部依赖）
+crates/artifact-contract     API DTO 与统一错误信封（crate 名 idevance-artifact-contract；与 openapi/openapi.yaml 契约测试对齐；不依赖服务内部 crate）
+crates/idevance-artifact-client  独立 Rust SDK（Idevance 平台调用；类型化客户端 + 委托签发，零平台 / 服务内部依赖）
 openapi/openapi.yaml         OpenAPI 3.1 —— 唯一 API 描述来源
-migrations/                  服务自有迁移（独立于 Cognivance 主平台）
+migrations/                  服务自有迁移（独立于 Idevance 主平台）
 migrations.sha256            已发布迁移的内容哈希；CI 与测试据此拒绝修改历史迁移
 tests/                       集成 / 契约 / 边界 / 不变量 / 角色分离测试
 deploy/                      Compose 样例 + 数据库角色分离脚本
@@ -91,7 +91,7 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 
 ## Rust SDK（主平台接入）
 
-`crates/cognivance-artifact-client` 是主平台调用本服务的 SDK，与 `crates/artifact-contract`（稳定 DTO 与错误信封）成对发布。两者都不依赖任何服务内部 crate；DTO 经 `cognivance_artifact_client::contract` 使用，调用方不必另外依赖 `artifact-contract`。
+`crates/idevance-artifact-client` 是主平台调用本服务的 SDK，与 `crates/artifact-contract`（稳定 DTO 与错误信封）成对发布。两者都不依赖任何服务内部 crate；DTO 经 `idevance_artifact_client::contract` 使用，调用方不必另外依赖 `idevance-artifact-contract`。
 
 - **`DelegatingClient`（推荐入口）**：类型化客户端，覆盖 OpenAPI 全部 19 个操作。写调用逐请求签发操作绑定委托 token——`biz.request_hash` 对实际发送的字节按 v1 规范计算，签发的与发送的不可能不一致；读调用用 `authorize` 签发一枚只读委托后在 TTL 内复用。调用方实现 `DelegationSigner::sign`，在签名前写入签发记录（契约 §5.1：签发即写，写入失败即不签发）。
 - **`ArtifactClient` + `prepare_*` / `execute`**：显式凭证面，调用方自带 token，或用两段式自行掌控签发时机。
@@ -100,7 +100,7 @@ Worker 只读取 `ARTIFACT_WORKER_*` 配置，不读取 API 的 DSN，也不读�
 TLS 后端由调用方选择，避免把调用方没有的 TLS 构建链带进依赖图。主平台用 native-tls：
 
 ```toml
-cognivance-artifact-client = { version = "0.1", default-features = false, features = ["tls-native"] }
+idevance-artifact-client = { version = "0.1", default-features = false, features = ["tls-native"] }
 ```
 
 消费者契约测试（主平台升级 SDK 版本时必须重跑）：
@@ -112,8 +112,8 @@ cognivance-artifact-client = { version = "0.1", default-features = false, featur
 
 发布与分发统一使用 GitHub 原生能力：
 
-- Rust SDK：`artifact-contract` 与 `cognivance-artifact-client` 发布到 crates.io，顺序固定为 Contract → Client。
-- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。两个 Package（`ghcr.io/luqizheng/smark-artifact-service`、`ghcr.io/luqizheng/artifact-worker`）目标可见性均为 Public。首次发布必须分两阶段：先以 `mode=bootstrap-ghcr` 仅创建 GHCR Package（不发布 crates、不创建 GitHub Release）；由于个人账号 Package 首次发布默认为 Private，随后必须在 GitHub UI 将两个 Package 改为 Public，并核验仓库关联与最小写入/管理权限；最后以 `mode=publish` 正式发布。 **注意：GitHub 将 Package 改为 Public 后不能再改回 Private。**`publish` 模式会先匿名拉取两个 bootstrap 标签，验证 Public 可读后才开始 crates.io 发布。GHCR 当前未证明具备 Registry 强制的 per-tag immutability；工作流 digest guard 不能防止外部写入者竞态或覆盖，消费者应优先按 digest 拉取。
+- Rust SDK：`idevance-artifact-contract` 与 `idevance-artifact-client` 发布到 crates.io，顺序固定为 Contract → Client。
+- Docker 镜像：发布到 GHCR，使用固定命名的版本标签与 `sha-<12位>` 标签，不推送可变 `latest`。两个 Package（`ghcr.io/idevance/artifact-service`、`ghcr.io/idevance/artifact-worker`）目标可见性均为 Public。首次发布必须分两阶段：先以 `mode=bootstrap-ghcr` 仅创建 GHCR Package（不发布 crates、不创建 GitHub Release）；由于个人账号 Package 首次发布默认为 Private，随后必须在 GitHub UI 将两个 Package 改为 Public，并核验仓库关联与最小写入/管理权限；最后以 `mode=publish` 正式发布。 **注意：GitHub 将 Package 改为 Public 后不能再改回 Private。**`publish` 模式会先匿名拉取两个 bootstrap 标签，验证 Public 可读后才开始 crates.io 发布。GHCR 当前未证明具备 Registry 强制的 per-tag immutability；工作流 digest guard 不能防止外部写入者竞态或覆盖，消费者应优先按 digest 拉取。
 - GitHub Release：由同一手动发布工作流创建。
 - 凭证：crates.io 使用 GitHub Environment `release-public` 下的 Environment Secret `CRATES_RELEASE_PUBLIC`（映射为 `CARGO_REGISTRY_TOKEN`）；不得改用 Repository Secret。GHCR 使用发布 job 的内置 `GITHUB_TOKEN`，不需要 Docker Hub 用户名或密钥。
 - 发布入口：`.github/workflows/release.yml` 的 `workflow_dispatch`，必须明确指定已审查的 `vMAJOR.MINOR.PATCH` tag。工作流校验 tag 对应提交属于 `main` 历史。

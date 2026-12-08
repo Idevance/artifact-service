@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| 适用版本 | `cognivance-artifact-client` 0.1.0 / `artifact-contract` 0.1.0 |
+| 适用版本 | `idevance-artifact-client` 0.1.0 / `idevance-artifact-contract` 0.1.0 |
 | 对应服务 | Artifact Service API `1.0.0-art03b`（`openapi/openapi.yaml`），main ≥ `ede3c45` |
 | 读者 | 在 AI-PM（`pm-api` / `pm-infrastructure`）里接入产物服务的工程师 |
 | 状态 | **DEV / 受控联调**。本文描述的链路已在测试中端到端验证，未获生产批准 |
@@ -11,7 +11,7 @@
 
 - 委托 token 的 claims、操作绑定、密钥与 JWKS、撤销：[WP-LMMS-DELEGATION-01 授权委托契约](../architecture/WP-LMMS-DELEGATION-01-AUTHORIZATION-CONTRACT.md)
 - API 形状与错误码：[`openapi/openapi.yaml`](../../openapi/openapi.yaml)
-- SDK 源码与文档注释：[`crates/cognivance-artifact-client`](../../crates/cognivance-artifact-client/src/lib.rs)
+- SDK 源码与文档注释：[`crates/idevance-artifact-client`](../../crates/idevance-artifact-client/src/lib.rs)
 
 ---
 
@@ -26,7 +26,7 @@ sequenceDiagram
     autonumber
     participant U as 用户
     participant PM as AI-PM (pm-api)
-    participant SDK as cognivance-artifact-client
+    participant SDK as idevance-artifact-client
     participant AS as Artifact Service
 
     U->>PM: 业务请求（Bearer 用户 JWT）
@@ -79,16 +79,16 @@ SDK 通过 crates.io 分发；消费者不需要配置私有 Cargo registry。
 
 ```toml
 [dependencies]
-cognivance-artifact-client = { version = "0.1.0", default-features = false, features = ["tls-native"] }
+idevance-artifact-client = { version = "0.1.0", default-features = false, features = ["tls-native"] }
 ```
 
 - **`default-features = false` + `tls-native`**：SDK 的 TLS 后端由调用方选择。AI-PM 的依赖图里是
   native-tls，不要选默认的 `tls-rustls`，否则会带进 rustls / aws-lc 构建链。
-- **DTO 一律经 `cognivance_artifact_client::contract` 使用**，不要另外依赖 `artifact-contract`
+- **DTO 一律经 `idevance_artifact_client::contract` 使用**，不要另外依赖 `idevance-artifact-contract`
   （它是 SDK 的传递依赖，单独依赖会带来版本错位的可能）：
 
   ```rust
-  use cognivance_artifact_client::contract::{CreateArtifactRequest, CreateGenerationJobRequest};
+  use idevance_artifact_client::contract::{CreateArtifactRequest, CreateGenerationJobRequest};
   ```
 
 - 版本锁定：AI-PM 锁定一个 SDK 版本；升级前重跑消费者契约测试（§7.1）。
@@ -111,7 +111,7 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out delegation-202
 本机开发可改用环境变量直接放 PEM 内容。变量名由 AI-PM 自己定。
 
 ```rust
-use cognivance_artifact_client::Rs256Signer;
+use idevance_artifact_client::Rs256Signer;
 
 let pem = std::fs::read_to_string(&key_path)?;
 let signer = Rs256Signer::new("ai-pm", "2026-11", &pem)?;   // issuer 必须是 AS 受信清单里的那一个
@@ -125,7 +125,7 @@ AS 通过固定 URL 拉取 AI-PM 的公钥。`Rs256Signer::jwks` 生成响应体
 
 ```rust
 use std::sync::Arc;
-use cognivance_artifact_client::Rs256Signer;
+use idevance_artifact_client::Rs256Signer;
 use axum::{routing::get, Json, Router};
 
 async fn jwks(signers: axum::extract::State<Arc<Vec<Rs256Signer>>>) -> impl axum::response::IntoResponse {
@@ -231,7 +231,7 @@ CREATE TABLE pm_delegation_revocation (
 钩子实现：
 
 ```rust
-use cognivance_artifact_client::{DelegationClaims, DelegationSigner, Rs256Signer, SdkError};
+use idevance_artifact_client::{DelegationClaims, DelegationSigner, Rs256Signer, SdkError};
 use async_trait::async_trait;
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -322,12 +322,12 @@ impl DelegationSigner for IssuingSigner {
 
 ```rust
 use std::sync::Arc;
-use cognivance_artifact_client::{ArtifactClientConfig, DelegatingClient, Grant};
+use idevance_artifact_client::{ArtifactClientConfig, DelegatingClient, Grant};
 
 let sdk = DelegatingClient::with_signer(
     ArtifactClientConfig::new("http://artifact-api:8110")
         // 读请求才自动重试；写请求永不自动重试。
-        .with_read_retry(cognivance_artifact_client::RetryPolicy::reads(2)),
+        .with_read_retry(idevance_artifact_client::RetryPolicy::reads(2)),
     Arc::new(issuing_signer),   // §4.4；类型是 Arc<dyn DelegationSigner + Send + Sync>
 )?;
 
@@ -341,7 +341,7 @@ let grant = Grant::new(tenant_id, project_id, subject, delegation_id)
 ### 5.4 创建或解析产物
 
 ```rust
-use cognivance_artifact_client::contract::CreateArtifactRequest;
+use idevance_artifact_client::contract::CreateArtifactRequest;
 
 let created = sdk
     .create_artifact(
@@ -355,13 +355,13 @@ let created = sdk
             description: None,
             category: None,
         },
-        cognivance_artifact_client::WriteOptions::new(),
+        idevance_artifact_client::WriteOptions::new(),
     )
     .await?;
 
 let artifact_id = created.value.artifact.id;
 let jti = created.delegation.jti();               // 撤销与对账用的主键
-use cognivance_artifact_client::ArtifactResolution;
+use idevance_artifact_client::ArtifactResolution;
 match created.value.resolution {
     Some(ArtifactResolution::Created) => { /* 首次创建 */ }
     Some(ArtifactResolution::ExistingKey) => { /* 之前创建过：拿回同一个 id，零新建 */ }
@@ -377,7 +377,7 @@ match created.value.resolution {
 响应丢失、进程重启后都能凭它找回同一个 Job。
 
 ```rust
-use cognivance_artifact_client::contract::CreateGenerationJobRequest;
+use idevance_artifact_client::contract::CreateGenerationJobRequest;
 
 let request = CreateGenerationJobRequest {
     generator_id: "seecode".into(),
@@ -392,10 +392,10 @@ let request = CreateGenerationJobRequest {
 };
 
 let outcome = sdk
-    .request_generation(&grant, artifact_id, request, cognivance_artifact_client::WriteOptions::new())
+    .request_generation(&grant, artifact_id, request, idevance_artifact_client::WriteOptions::new())
     .await?;
 
-use cognivance_artifact_client::GenerationJobResolution;
+use idevance_artifact_client::GenerationJobResolution;
 match outcome.value.resolution {
     Some(GenerationJobResolution::Created) => { /* 新建 */ }
     // 同 caller 同指纹命中已有 Job：不会创建第二个 Job，直接拿回原 Job。
@@ -412,7 +412,7 @@ let job_id = outcome.value.job.id;
 轮询复用一枚只读委托，不要逐次签发：
 
 ```rust
-use cognivance_artifact_client::ReadAction;
+use idevance_artifact_client::ReadAction;
 
 let reads = sdk.authorize(&grant, ReadAction::GenerationRead).await?;
 loop {
@@ -447,7 +447,7 @@ match sdk.get_generation_job_by_caller_request(&reads, caller_request_id).await 
 ### 5.6 取消
 
 ```rust
-let cancelled = sdk.cancel_generation_job(&grant, job_id, cognivance_artifact_client::WriteOptions::new()).await?;
+let cancelled = sdk.cancel_generation_job(&grant, job_id, idevance_artifact_client::WriteOptions::new()).await?;
 ```
 
 - SDK 自动把委托的 `operation_id` 绑定为 `generation_job:{job_id}`（契约冻结语法）。
@@ -461,7 +461,7 @@ let cancelled = sdk.cancel_generation_job(&grant, job_id, cognivance_artifact_cl
 调用方**先把对象上传到 file-service**，再创建版本会话；AS 在提交时下载对象重算 SHA-256 并比对。
 
 ```rust
-use cognivance_artifact_client::contract::{CreateVersionSessionRequest, SetCurrentVersionRequest};
+use idevance_artifact_client::contract::{CreateVersionSessionRequest, SetCurrentVersionRequest};
 
 let session = sdk
     .create_version_session(
@@ -472,11 +472,11 @@ let session = sdk
             source_object_id: Some(object_id),
             source_sha256: Some(sha256_hex),
         },
-        cognivance_artifact_client::WriteOptions::new(),
+        idevance_artifact_client::WriteOptions::new(),
     )
     .await?;
 let committed = sdk
-    .commit_version(&grant, artifact_id, session.value.id, cognivance_artifact_client::WriteOptions::new())
+    .commit_version(&grant, artifact_id, session.value.id, idevance_artifact_client::WriteOptions::new())
     .await?;
 // 提交后 Version 为 ready，state 不可再变。
 // 切换“当前版本”指针是另一次调用；expected_current_version_id 是乐观并发键（None = 不做比较）。
@@ -488,7 +488,7 @@ let current = sdk
             version_id: committed.value.id,
             expected_current_version_id: Some(previous_current_version_id),
         },
-        cognivance_artifact_client::WriteOptions::new(),
+        idevance_artifact_client::WriteOptions::new(),
     )
     .await?;
 ```
@@ -499,7 +499,7 @@ let current = sdk
 ### 5.8 引用
 
 ```rust
-use cognivance_artifact_client::contract::CreateReferenceRequest;
+use idevance_artifact_client::contract::CreateReferenceRequest;
 
 let reference = sdk
     .create_reference(
@@ -510,7 +510,7 @@ let reference = sdk
             owner_id: requirement_id.to_string(),
             relation_type: "illustrates".into(),  // generated_from|illustrates|supports|references|evidence_for|delivered_by
         },
-        cognivance_artifact_client::WriteOptions::new(),
+        idevance_artifact_client::WriteOptions::new(),
     )
     .await?;
 ```
@@ -530,7 +530,7 @@ let reference = sdk
 | `InvalidInput` | 参数无法构成合法请求（非法 header 值等） | `false` | 调用方 bug |
 
 ```rust
-use cognivance_artifact_client::ErrorCode;
+use idevance_artifact_client::ErrorCode;
 
 match sdk.get_artifact(&reads, artifact_id).await {
     Ok(artifact) => { /* ... */ }
@@ -621,7 +621,7 @@ AS 的 `jwks_url` 允许回环 http，所以 AS 与 `pm-api` 跑在同一台机�
 
 | SDK | 契约 crate | API | 说明 |
 |---|---|---|---|
-| 0.1.0 | `artifact-contract` 0.1.0 | `1.0.0-art03b` | 首个版本：19 个操作、委托签发面、只读重试 |
+| 0.1.0 | `idevance-artifact-contract` 0.1.0 | `1.0.0-art03b` | 首个版本：19 个操作、委托签发面、只读重试 |
 
 升级流程：
 

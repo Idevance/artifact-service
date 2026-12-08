@@ -3,7 +3,7 @@
 //!
 //! 本 crate 只描述线上契约（DTO + 信封），不依赖服务内部类型：领域错误 →
 //! 信封的映射在 HTTP 层（`artifact-api::error::domain_envelope`）。这样
-//! `artifact-contract` 与消费它的 `cognivance-artifact-client` SDK 可以按版本发布给
+//! `idevance-artifact-contract` 与消费它的 `idevance-artifact-client` SDK 可以按版本发布给
 //! AI-PM，而不把 `artifact-domain` 带给调用方。
 
 use serde::{Deserialize, Serialize};

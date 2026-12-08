@@ -24,7 +24,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::time::Duration;
 
-use artifact_contract::{
+use idevance_artifact_contract::{
     ArtifactPage, ArtifactVersionResponse, CreateArtifactRequest, CreateGenerationJobRequest,
     CreateReferenceRequest, CreateVersionSessionRequest, GeneratorResponse, HealthResponse,
     ListArtifactsQuery, ReadyResponse, ReferencePage, SetCurrentVersionRequest,
@@ -239,7 +239,7 @@ impl ArtifactResolution {
 /// 创建结果：Artifact 本体 + 解析语义（旧服务不返回该头时为 `None`）。
 #[derive(Debug, Clone)]
 pub struct CreateArtifactOutcome {
-    pub artifact: artifact_contract::ArtifactResponse,
+    pub artifact: idevance_artifact_contract::ArtifactResponse,
     pub resolution: Option<ArtifactResolution>,
 }
 
@@ -276,7 +276,7 @@ impl GenerationJobResolution {
 /// 生成请求结果：Job 本体 + 解析语义。
 #[derive(Debug, Clone)]
 pub struct GenerationRequestOutcome {
-    pub job: artifact_contract::GenerationJobResponse,
+    pub job: idevance_artifact_contract::GenerationJobResponse,
     pub resolution: Option<GenerationJobResolution>,
 }
 
@@ -514,7 +514,7 @@ impl<T> ApiResponse<T> {
 }
 
 pub(crate) fn artifact_create_outcome(
-    response: ApiResponse<artifact_contract::ArtifactResponse>,
+    response: ApiResponse<idevance_artifact_contract::ArtifactResponse>,
 ) -> CreateArtifactOutcome {
     let resolution = response
         .header("x-artifact-resolution")
@@ -526,7 +526,7 @@ pub(crate) fn artifact_create_outcome(
 }
 
 pub(crate) fn generation_request_outcome(
-    response: ApiResponse<artifact_contract::GenerationJobResponse>,
+    response: ApiResponse<idevance_artifact_contract::GenerationJobResponse>,
 ) -> GenerationRequestOutcome {
     let resolution = response
         .header("x-generation-job-resolution")
@@ -642,7 +642,7 @@ impl ArtifactClient {
         &self,
         request: &CreateArtifactRequest,
         caller_request_id: Option<Uuid>,
-    ) -> Result<Request<artifact_contract::ArtifactResponse>, SdkError> {
+    ) -> Result<Request<idevance_artifact_contract::ArtifactResponse>, SdkError> {
         Request::write(
             WriteRoute::ArtifactCreate,
             "/v1/artifacts".into(),
@@ -658,7 +658,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: &UpdateArtifactRequest,
         caller_request_id: Option<Uuid>,
-    ) -> Result<Request<artifact_contract::ArtifactResponse>, SdkError> {
+    ) -> Result<Request<idevance_artifact_contract::ArtifactResponse>, SdkError> {
         Request::write(
             WriteRoute::ArtifactPatchMetadata,
             format!("/v1/artifacts/{artifact_id}"),
@@ -706,7 +706,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: &SetCurrentVersionRequest,
         caller_request_id: Option<Uuid>,
-    ) -> Result<Request<artifact_contract::ArtifactResponse>, SdkError> {
+    ) -> Result<Request<idevance_artifact_contract::ArtifactResponse>, SdkError> {
         Request::write(
             WriteRoute::CurrentVersionSet,
             format!("/v1/artifacts/{artifact_id}/current-version"),
@@ -722,7 +722,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: &CreateReferenceRequest,
         caller_request_id: Option<Uuid>,
-    ) -> Result<Request<artifact_contract::ReferenceResponse>, SdkError> {
+    ) -> Result<Request<idevance_artifact_contract::ReferenceResponse>, SdkError> {
         Request::write(
             WriteRoute::ReferenceCreate,
             format!("/v1/artifacts/{artifact_id}/references"),
@@ -755,7 +755,7 @@ impl ArtifactClient {
         &self,
         artifact_id: Uuid,
         request: &CreateGenerationJobRequest,
-    ) -> Result<Request<artifact_contract::GenerationJobResponse>, SdkError> {
+    ) -> Result<Request<idevance_artifact_contract::GenerationJobResponse>, SdkError> {
         Request::write(
             WriteRoute::GenerationRequest,
             format!("/v1/artifacts/{artifact_id}/generation-jobs"),
@@ -770,7 +770,7 @@ impl ArtifactClient {
         &self,
         job_id: Uuid,
         caller_request_id: Option<Uuid>,
-    ) -> Result<Request<artifact_contract::GenerationJobResponse>, SdkError> {
+    ) -> Result<Request<idevance_artifact_contract::GenerationJobResponse>, SdkError> {
         Request::write(
             WriteRoute::GenerationCancel,
             format!("/v1/generation-jobs/{job_id}/cancel"),
@@ -864,7 +864,7 @@ impl ArtifactClient {
         &self,
         request: CreateArtifactRequest,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::ArtifactResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::ArtifactResponse, SdkError> {
         self.execute(&self.prepare_create_artifact(&request, None)?, ctx)
             .await
     }
@@ -886,7 +886,7 @@ impl ArtifactClient {
         &self,
         artifact_id: Uuid,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::ArtifactResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::ArtifactResponse, SdkError> {
         self.get(&format!("/v1/artifacts/{artifact_id}"), ctx).await
     }
 
@@ -918,7 +918,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: UpdateArtifactRequest,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::ArtifactResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::ArtifactResponse, SdkError> {
         self.execute(
             &self.prepare_patch_artifact(artifact_id, &request, None)?,
             ctx,
@@ -931,7 +931,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: SetCurrentVersionRequest,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::ArtifactResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::ArtifactResponse, SdkError> {
         self.execute(
             &self.prepare_set_current_version(artifact_id, &request, None)?,
             ctx,
@@ -1003,7 +1003,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: CreateReferenceRequest,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::ReferenceResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::ReferenceResponse, SdkError> {
         self.execute(
             &self.prepare_create_reference(artifact_id, &request, None)?,
             ctx,
@@ -1041,7 +1041,7 @@ impl ArtifactClient {
         artifact_id: Uuid,
         request: CreateGenerationJobRequest,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::GenerationJobResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::GenerationJobResponse, SdkError> {
         self.execute(
             &self.prepare_request_generation(artifact_id, &request)?,
             ctx,
@@ -1069,7 +1069,7 @@ impl ArtifactClient {
         &self,
         caller_request_id: Uuid,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::GenerationJobResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::GenerationJobResponse, SdkError> {
         self.get(
             &format!("/v1/generation-jobs/by-caller-request/{caller_request_id}"),
             ctx,
@@ -1082,7 +1082,7 @@ impl ArtifactClient {
         &self,
         job_id: Uuid,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::GenerationJobResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::GenerationJobResponse, SdkError> {
         self.get(&format!("/v1/generation-jobs/{job_id}"), ctx)
             .await
     }
@@ -1093,7 +1093,7 @@ impl ArtifactClient {
         &self,
         job_id: Uuid,
         ctx: &CallContext,
-    ) -> Result<artifact_contract::GenerationJobResponse, SdkError> {
+    ) -> Result<idevance_artifact_contract::GenerationJobResponse, SdkError> {
         self.execute(&self.prepare_cancel_generation_job(job_id, None)?, ctx)
             .await
     }

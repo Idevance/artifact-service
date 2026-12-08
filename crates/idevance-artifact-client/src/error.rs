@@ -203,7 +203,7 @@ impl SdkError {
     /// 否则原样保留（截断）为 [`SdkError::Unexpected`]。
     pub(crate) fn from_error_status(status: u16, body: &[u8]) -> Self {
         let truncated = truncate_utf8(body, MAX_ERROR_BODY_BYTES);
-        match serde_json::from_slice::<artifact_contract::ErrorEnvelope>(body) {
+        match serde_json::from_slice::<idevance_artifact_contract::ErrorEnvelope>(body) {
             Ok(envelope) => SdkError::Api {
                 status,
                 code: ErrorCode::parse(&envelope.error.code),

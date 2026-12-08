@@ -74,20 +74,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          contract="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="artifact-contract") | .version')"
-          client="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="cognivance-artifact-client") | .version')"
+          contract="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="idevance-artifact-contract") | .version')"
+          client="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="idevance-artifact-client") | .version')"
           [[ "$contract" == "$client" ]] || { echo "SDK crate versions differ: $contract / $client"; exit 1; }
           echo "sdk_version=$contract" >> "$GITHUB_OUTPUT"
-          cargo package -p artifact-contract --list --locked
-          cargo package -p cognivance-artifact-client --list --locked
+          cargo package -p idevance-artifact-contract --list --locked
+          cargo package -p idevance-artifact-client --list --locked
           # Package both SDK crates in one Cargo invocation. The client has a
-          # path+version dependency on artifact-contract; during first publish
+          # path+version dependency on idevance-artifact-contract; during first publish
           # that version is not yet in crates.io, so packaging the client alone
           # cannot resolve it from the registry. The joint package operation
           # resolves the local workspace dependency and creates both archives
           # for the checksum preflight below.
-          cargo package -p artifact-contract -p cognivance-artifact-client --locked
-          cargo check -p cognivance-artifact-client --all-features --locked
+          cargo package -p idevance-artifact-contract -p idevance-artifact-client --locked
+          cargo check -p idevance-artifact-client --all-features --locked
       - name: verify crates.io repository metadata and immutable version checksums
         if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
         id: preflight
@@ -99,8 +99,8 @@ jobs:
           check_crate() {
             local crate="$1" output_name response status repository checksum
             case "$crate" in
-              artifact-contract) output_name="contract_published"; exists_name="contract_exists" ;;
-              cognivance-artifact-client) output_name="client_published"; exists_name="client_exists" ;;
+              idevance-artifact-contract) output_name="contract_published"; exists_name="contract_exists" ;;
+              idevance-artifact-client) output_name="client_published"; exists_name="client_exists" ;;
               *) echo "unexpected crate: $crate" >&2; return 1 ;;
             esac
             response="$(mktemp)"
@@ -113,7 +113,7 @@ jobs:
               200)
                 echo "${exists_name}=true" >> "$GITHUB_OUTPUT"
                 repository="$(jq -r '.crate.repository // empty' "$response")"
-                if [[ "$repository" != "https://github.com/luqizheng/smark-artifact-service" ]]; then
+                if [[ "$repository" != "https://github.com/Idevance/artifact-service" ]]; then
                   echo "$crate declares different repository metadata; refusing publication" >&2
                   rm -f "$response"
                   exit 1
@@ -140,8 +140,8 @@ jobs:
             esac
             rm -f "$response"
           }
-          check_crate artifact-contract
-          check_crate cognivance-artifact-client
+          check_crate idevance-artifact-contract
+          check_crate idevance-artifact-client
 
   publish:
     name: publish SDK and/or GHCR images
@@ -220,14 +220,14 @@ jobs:
             echo "$crate owner verified: $EXPECTED_CRATE_OWNER"
             rm -f "$response"
           }
-          if [[ "$CONTRACT_EXISTS" == "true" ]]; then check_owner artifact-contract; fi
-          if [[ "$CLIENT_EXISTS" == "true" ]]; then check_owner cognivance-artifact-client; fi
-      - name: publish artifact-contract to crates.io
+          if [[ "$CONTRACT_EXISTS" == "true" ]]; then check_owner idevance-artifact-contract; fi
+          if [[ "$CLIENT_EXISTS" == "true" ]]; then check_owner idevance-artifact-client; fi
+      - name: publish idevance-artifact-contract to crates.io
         if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
-        run: cargo publish -p artifact-contract --locked
-      - name: verify first-published artifact-contract owner
+        run: cargo publish -p idevance-artifact-contract --locked
+      - name: verify first-published idevance-artifact-contract owner
         if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.contract_exists != 'true' && needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
@@ -240,36 +240,36 @@ jobs:
             -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN}" \
             -H 'Accept: application/json' \
             -H 'User-Agent: smark-artifact-service-release-check' \
-            https://crates.io/api/v1/crates/artifact-contract/owners)"
-          [[ "$status" == "200" ]] || { echo "cannot verify first-published artifact-contract owners (HTTP $status)" >&2; cat "$response" >&2; exit 1; }
+            https://crates.io/api/v1/crates/idevance-artifact-contract/owners)"
+          [[ "$status" == "200" ]] || { echo "cannot verify first-published idevance-artifact-contract owners (HTTP $status)" >&2; cat "$response" >&2; exit 1; }
           jq -e --arg expected "$EXPECTED_CRATE_OWNER" \
             '.users | (type == "array" and any(.[]; .login == $expected))' "$response" >/dev/null || {
-              echo "artifact-contract does not list expected owner $EXPECTED_CRATE_OWNER after first publication" >&2
+              echo "idevance-artifact-contract does not list expected owner $EXPECTED_CRATE_OWNER after first publication" >&2
               jq -r '.users[]?.login // empty' "$response" >&2 || true
               exit 1
             }
-          echo "first-published artifact-contract owner verified: $EXPECTED_CRATE_OWNER"
-      - name: wait for artifact-contract sparse index propagation
+          echo "first-published idevance-artifact-contract owner verified: $EXPECTED_CRATE_OWNER"
+      - name: wait for idevance-artifact-contract sparse index propagation
         if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_published != 'true'
         env:
           SDK_VERSION: ${{ needs.validate.outputs.sdk_version }}
         run: |
           set -euo pipefail
-          index_url="https://index.crates.io/ar/ti/artifact-contract"
+          index_url="https://index.crates.io/co/gn/idevance-artifact-contract"
           for attempt in {1..60}; do
             if curl -fsS "$index_url" | grep -Fq "\"vers\":\"$SDK_VERSION\""; then
               exit 0
             fi
             sleep 10
           done
-          echo "artifact-contract $SDK_VERSION did not appear in the crates.io sparse index" >&2
+          echo "idevance-artifact-contract $SDK_VERSION did not appear in the crates.io sparse index" >&2
           exit 1
-      - name: publish cognivance-artifact-client to crates.io
+      - name: publish idevance-artifact-client to crates.io
         if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
-        run: cargo publish -p cognivance-artifact-client --locked
-      - name: verify first-published cognivance-artifact-client owner
+        run: cargo publish -p idevance-artifact-client --locked
+      - name: verify first-published idevance-artifact-client owner
         if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_exists != 'true' && needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
@@ -282,15 +282,15 @@ jobs:
             -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN}" \
             -H 'Accept: application/json' \
             -H 'User-Agent: smark-artifact-service-release-check' \
-            https://crates.io/api/v1/crates/cognivance-artifact-client/owners)"
-          [[ "$status" == "200" ]] || { echo "cannot verify first-published cognivance-artifact-client owners (HTTP $status)" >&2; cat "$response" >&2; exit 1; }
+            https://crates.io/api/v1/crates/idevance-artifact-client/owners)"
+          [[ "$status" == "200" ]] || { echo "cannot verify first-published idevance-artifact-client owners (HTTP $status)" >&2; cat "$response" >&2; exit 1; }
           jq -e --arg expected "$EXPECTED_CRATE_OWNER" \
             '.users | (type == "array" and any(.[]; .login == $expected))' "$response" >/dev/null || {
-              echo "cognivance-artifact-client does not list expected owner $EXPECTED_CRATE_OWNER after first publication" >&2
+              echo "idevance-artifact-client does not list expected owner $EXPECTED_CRATE_OWNER after first publication" >&2
               jq -r '.users[]?.login // empty' "$response" >&2 || true
               exit 1
             }
-          echo "first-published cognivance-artifact-client owner verified: $EXPECTED_CRATE_OWNER"
+          echo "first-published idevance-artifact-client owner verified: $EXPECTED_CRATE_OWNER"
       - name: login GHCR
         if: inputs.mode == 'bootstrap-ghcr' || inputs.mode == 'publish'
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin

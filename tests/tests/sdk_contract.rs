@@ -1,4 +1,4 @@
-//! Consumer Contract Tests（ART-01 §10.1/§10.3）：AI-PM 通过 `cognivance-artifact-client`
+//! Consumer Contract Tests（ART-01 §10.1/§10.3）：AI-PM 通过 `idevance-artifact-client`
 //! SDK 消费本服务；SDK 的调用方式与错误语义必须与 OpenAPI 规范一致。
 //!
 //! 本文件覆盖**显式凭证面**（调用方自带 token）与结构对齐：
@@ -18,16 +18,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use artifact_application::canonical_request_fingerprint;
-use artifact_contract::{
+use artifact_domain::ActorType;
+use artifact_infrastructure::test_support::{TestDelegationVerifier, TestTokenBinding};
+use idevance_artifact_client::{
+    Action, ArtifactClient, ArtifactClientConfig, CallContext, ErrorCode, GenerationJobResolution,
+    Request, RetryPolicy, SdkError, canonical::request_hash_v1,
+};
+use idevance_artifact_contract::{
     CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest,
     CreateVersionSessionRequest, ListArtifactsQuery, SetCurrentVersionRequest,
     UpdateArtifactRequest,
-};
-use artifact_domain::ActorType;
-use artifact_infrastructure::test_support::{TestDelegationVerifier, TestTokenBinding};
-use cognivance_artifact_client::{
-    Action, ArtifactClient, ArtifactClientConfig, CallContext, ErrorCode, GenerationJobResolution,
-    Request, RetryPolicy, SdkError, canonical::request_hash_v1,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -1524,9 +1524,9 @@ fn sdk_request_bytes_hash_to_their_binding() {
 #[test]
 fn sdk_has_no_internal_aipm_dependencies() {
     // 静态守卫：SDK 依赖面只允许本仓库 contract 与公共栈。
-    // （真实保证由 Cargo 依赖图给出：cognivance-artifact-client 的 Cargo.toml 仅依赖
-    //   artifact-contract / reqwest / serde / jsonwebtoken / rsa 等。）
-    let manifest = include_str!("../../crates/cognivance-artifact-client/Cargo.toml");
+    // （真实保证由 Cargo 依赖图给出：idevance-artifact-client 的 Cargo.toml 仅依赖
+    //   idevance-artifact-contract / reqwest / serde / jsonwebtoken / rsa 等。）
+    let manifest = include_str!("../../crates/idevance-artifact-client/Cargo.toml");
     for internal in [
         "pm-domain",
         "pm-application",
@@ -1542,12 +1542,12 @@ fn sdk_has_no_internal_aipm_dependencies() {
             "SDK must not depend on {internal}"
         );
     }
-    assert!(manifest.contains("artifact-contract = { workspace = true }"));
+    assert!(manifest.contains("idevance-artifact-contract = { workspace = true }"));
     // 契约 crate 本身也不依赖服务内部类型：两者才能按版本发布给 AI-PM。
     let contract = include_str!("../../crates/artifact-contract/Cargo.toml");
     assert!(
         !contract.contains("artifact-domain"),
-        "artifact-contract must stay free of artifact-domain"
+        "idevance-artifact-contract must stay free of artifact-domain"
     );
 }
 
@@ -1682,7 +1682,8 @@ async fn as2_40_sdk_types_require_caller_identity(pool: sqlx::PgPool) {
         "created_at": "2026-01-01T00:00:00Z",
         "poll_url": "/v1/generation-jobs/x"
     });
-    let parsed: artifact_contract::GenerationJobResponse = serde_json::from_value(legacy).unwrap();
+    let parsed: idevance_artifact_contract::GenerationJobResponse =
+        serde_json::from_value(legacy).unwrap();
     assert_eq!(parsed.caller_request_id, None);
 
     // 布景无关：确认服务端拒绝缺少 caller_request_id 的请求（400/422）。

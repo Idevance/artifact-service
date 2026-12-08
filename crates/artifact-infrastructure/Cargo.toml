@@ -16,7 +16,7 @@ test-doubles = []
 [dependencies]
 artifact-domain = { workspace = true }
 artifact-application = { workspace = true }
-artifact-contract = { workspace = true }
+idevance-artifact-contract = { workspace = true }
 sqlx = { workspace = true }
 async-trait = "0.1"
 tokio = { workspace = true }

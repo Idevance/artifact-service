@@ -528,7 +528,7 @@ fn validate_subject(grant: &Grant) -> Result<String, SdkError> {
 mod tests {
     use super::*;
     use crate::client::{ArtifactClient, ArtifactClientConfig, WriteRoute};
-    use artifact_contract::CreateArtifactRequest;
+    use idevance_artifact_contract::CreateArtifactRequest;
     use serde_json::json;
 
     const TENANT: Uuid = Uuid::from_u128(1);
@@ -554,8 +554,8 @@ mod tests {
         }
     }
 
-    fn set_current_request() -> artifact_contract::SetCurrentVersionRequest {
-        artifact_contract::SetCurrentVersionRequest {
+    fn set_current_request() -> idevance_artifact_contract::SetCurrentVersionRequest {
+        idevance_artifact_contract::SetCurrentVersionRequest {
             version_id: Uuid::from_u128(0x5E),
             expected_current_version_id: None,
         }

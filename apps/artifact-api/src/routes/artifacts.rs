@@ -4,17 +4,17 @@
 //!
 //! 所有业务端点必须通过 `Scoped`/`Authed` 提取器：无有效委托 → 401，
 //! 范围不符 → 403；没有未授权默认放行的路径。
-use artifact_contract::{
-    CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest,
-    CreateVersionSessionRequest, ErrorEnvelope, ListArtifactsQuery, SetCurrentVersionRequest,
-    UpdateArtifactRequest,
-};
 use artifact_domain::DomainError;
 use axum::Json;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request, State};
 use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use idevance_artifact_contract::{
+    CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest,
+    CreateVersionSessionRequest, ErrorEnvelope, ListArtifactsQuery, SetCurrentVersionRequest,
+    UpdateArtifactRequest,
+};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -209,7 +209,10 @@ fn json_response(status: StatusCode, value: impl serde::Serialize) -> Response {
     (status, Json(value)).into_response()
 }
 
-fn etag_response(status: StatusCode, dto: &artifact_contract::ArtifactResponse) -> Response {
+fn etag_response(
+    status: StatusCode,
+    dto: &idevance_artifact_contract::ArtifactResponse,
+) -> Response {
     let mut res = json_response(status, dto);
     if let Ok(value) = axum::http::HeaderValue::from_str(&dto.etag) {
         res.headers_mut().insert(ETAG, value);
