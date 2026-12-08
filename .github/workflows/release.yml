@@ -158,7 +158,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: |
-          test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES secret is required"; exit 1; }
+          test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES_RELEASE_PUBLIC Environment secret is required"; exit 1; }
       - name: verify existing crates.io crate owners
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
