@@ -6,8 +6,8 @@
 
 mod common;
 
-use artifact_contract::ArtifactResponse;
 use common::{PROJECT_1, PROJECT_2, TENANT};
+use idevance_artifact_contract::ArtifactResponse;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sqlx::{PgPool, Row};

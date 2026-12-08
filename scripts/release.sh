@@ -23,13 +23,13 @@ printf '[release-preflight] checking workspace formatting\n'
 cargo fmt --all -- --check
 
 printf '[release-preflight] checking SDK package file lists\n'
-cargo package -p artifact-contract --list
-cargo package -p cognivance-artifact-client --list
+cargo package -p idevance-artifact-contract --list
+cargo package -p idevance-artifact-client --list
 
 printf '[release-preflight] checking contract crate package (no publication)\n'
-cargo package -p artifact-contract --locked
+cargo package -p idevance-artifact-contract --locked
 
 printf '[release-preflight] checking SDK consumer build with all TLS features\n'
-cargo check -p cognivance-artifact-client --all-features --locked
+cargo check -p idevance-artifact-client --all-features --locked
 
 printf '[release-preflight] complete; no crate, image, tag, or GitHub Release was published\n'

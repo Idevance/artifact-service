@@ -4,7 +4,7 @@
 mod common;
 
 use artifact_domain::Action;
-use cognivance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
+use idevance_artifact_client::{ArtifactClient, ArtifactClientConfig, CallContext};
 
 #[sqlx::test(migrations = "../migrations")]
 async fn health_reports_build_info(pool: sqlx::PgPool) {
@@ -65,7 +65,7 @@ async fn generators_require_delegation_and_action(pool: sqlx::PgPool) {
 
     let err = client.generators(&CallContext::new()).await.unwrap_err();
     match &err {
-        cognivance_artifact_client::SdkError::Api { status, code, .. } => {
+        idevance_artifact_client::SdkError::Api { status, code, .. } => {
             assert_eq!(*status, 401, "no credentials must be 401");
             assert_eq!(code.as_str(), "UNAUTHENTICATED");
         }
@@ -75,7 +75,7 @@ async fn generators_require_delegation_and_action(pool: sqlx::PgPool) {
     let ctx = CallContext::new().token(common::GENERATORS_TOKEN);
     let err = client.generators(&ctx).await.unwrap_err();
     match &err {
-        cognivance_artifact_client::SdkError::Api { status, code, .. } => {
+        idevance_artifact_client::SdkError::Api { status, code, .. } => {
             assert_eq!(*status, 403, "missing generation:read must be 403");
             assert_eq!(code.as_str(), "SCOPE_DENIED");
         }

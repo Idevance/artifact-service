@@ -8,7 +8,7 @@
 //!
 //! 错误分层（ART-04G v3 §9.5 / ART-04I §4.4）：数据库稳定消息 token 在
 //! Infrastructure 侧映射为本枚举（Terminal / Retryable），HTTP status 由
-//! `to_domain_error()` → artifact-contract 的稳定错误码映射决定；数据库
+//! `to_domain_error()` → idevance-artifact-contract 的稳定错误码映射决定；数据库
 //! token 不直接决定 HTTP status。
 
 use serde_json::Value;

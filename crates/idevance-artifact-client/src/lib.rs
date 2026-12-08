@@ -9,28 +9,28 @@
 //!   读调用复用一枚只读委托；
 //! * [`Rs256Signer`] / [`JwkSet`]：RS256 签发与 `/.well-known/jwks.json` 公钥导出。
 //!
-//! SDK 只依赖本服务的稳定契约 crate `artifact-contract`（DTO 与错误信封，经
+//! SDK 只依赖本服务的稳定契约 crate `idevance-artifact-contract`（DTO 与错误信封，经
 //! [`contract`] 再导出）和公共 crates，不依赖 AI-PM 或 Artifact Service 的内部
 //! crate。兼容性由消费者契约测试（本仓库 `tests/tests/sdk_contract.rs` 与
 //! `sdk_delegation.rs`）保证：AI-PM 升级 SDK 版本时应重跑这些测试。
 //!
 //! # 依赖接入
 //!
-//! 发布到私有 registry 后：
+//! 发布到 crates.io 后：
 //!
 //! ```toml
 //! [dependencies]
-//! cognivance-artifact-client = { version = "0.1", registry = "kellnr", default-features = false, features = ["tls-native"] }
+//! idevance-artifact-client = { version = "0.1", default-features = false, features = ["tls-native"] }
 //! ```
 //!
 //! 或直接用 git 依赖，锁到一个 tag（示例，tag 以实际发布为准）：
 //!
 //! ```toml
-//! cognivance-artifact-client = { git = "https://github.com/luqizheng/smark-artifact-service", tag = "sdk-v0.1.0", default-features = false, features = ["tls-native"] }
+//! idevance-artifact-client = { git = "https://github.com/Idevance/artifact-service", tag = "sdk-v0.1.0", default-features = false, features = ["tls-native"] }
 //! ```
 //!
-//! DTO 与错误信封一律经 [`contract`] 使用：`use cognivance_artifact_client::contract::CreateArtifactRequest;`。
-//! 调用方无需、也不应另外依赖 `artifact-contract`（它是 SDK 的传递依赖，单独依赖
+//! DTO 与错误信封一律经 [`contract`] 使用：`use idevance_artifact_client::contract::CreateArtifactRequest;`。
+//! 调用方无需、也不应另外依赖 `idevance-artifact-contract`（它是 SDK 的传递依赖，单独依赖
 //! 会带来版本错位的可能）。
 //!
 //! TLS 后端由调用方选择（`tls-native` = native-tls，`tls-rustls` = rustls，缺省
@@ -41,10 +41,10 @@
 //! ```no_run
 //! use std::sync::Arc;
 //!
-//! use cognivance_artifact_client::{
+//! use idevance_artifact_client::{
 //!     ArtifactClientConfig, DelegatingClient, Grant, ReadAction, Rs256Signer, WriteOptions,
 //! };
-//! use cognivance_artifact_client::contract::CreateArtifactRequest;
+//! use idevance_artifact_client::contract::CreateArtifactRequest;
 //! use uuid::Uuid;
 //!
 //! # async fn run(signing_key_pem: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -109,7 +109,7 @@ mod delegation;
 pub mod error;
 mod signer;
 
-pub use artifact_contract as contract;
+pub use idevance_artifact_contract as contract;
 
 pub use client::{
     ApiResponse, ArtifactClient, ArtifactClientConfig, ArtifactResolution, CallContext,

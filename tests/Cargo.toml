@@ -9,8 +9,8 @@ publish = false
 
 [dependencies]
 artifact-api = { path = "../apps/artifact-api" }
-cognivance-artifact-client = { workspace = true }
-artifact-contract = { workspace = true }
+idevance-artifact-client = { workspace = true }
+idevance-artifact-contract = { workspace = true }
 artifact-application = { workspace = true }
 artifact-domain = { workspace = true }
 artifact-infrastructure = { workspace = true, features = ["test-doubles"] }

@@ -22,17 +22,17 @@ use crate::port::unkeyed_create::{
     UnkeyedArtifactCreate, UnkeyedArtifactCreateOutcome, UnkeyedArtifactCreationPort,
 };
 use crate::service::operation_binding::{WriteOperationBinding, enforce_write_binding};
-use artifact_contract::{
-    ArtifactPage, ArtifactResponse, ArtifactVersionResponse, CreateArtifactRequest,
-    CreateGenerationJobRequest, CreateReferenceRequest, CreateVersionSessionRequest,
-    GenerationJobResponse, ListArtifactsQuery, ReferenceResponse, SetCurrentVersionRequest,
-    UpdateArtifactRequest,
-};
 use artifact_domain::{
     Action, Artifact, ArtifactReference, ArtifactType, ArtifactVersion, Delegation, DomainError,
     GenerationJob, GeneratorDescriptor, OwnerType, RelationType, TenantScope, VersionState,
 };
 use base64::Engine as _;
+use idevance_artifact_contract::{
+    ArtifactPage, ArtifactResponse, ArtifactVersionResponse, CreateArtifactRequest,
+    CreateGenerationJobRequest, CreateReferenceRequest, CreateVersionSessionRequest,
+    GenerationJobResponse, ListArtifactsQuery, ReferenceResponse, SetCurrentVersionRequest,
+    UpdateArtifactRequest,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -1089,8 +1089,8 @@ pub fn to_job_dto(j: &GenerationJob) -> GenerationJobResponse {
     }
 }
 
-pub fn to_generator_dto(g: &GeneratorDescriptor) -> artifact_contract::GeneratorResponse {
-    artifact_contract::GeneratorResponse {
+pub fn to_generator_dto(g: &GeneratorDescriptor) -> idevance_artifact_contract::GeneratorResponse {
+    idevance_artifact_contract::GeneratorResponse {
         generator_id: g.generator_id.clone(),
         display_name: g.display_name.clone(),
         version: g.version.clone(),

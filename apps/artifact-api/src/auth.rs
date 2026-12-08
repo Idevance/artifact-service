@@ -42,7 +42,7 @@ impl FromRequestParts<AppState> for Authed {
             // → 503 DELEGATION_VERIFIER_UNAVAILABLE（失败关闭，可重试，绝不放行）。
             let api = match &e {
                 artifact_application::VerificationError::VerifierUnavailable(reason) => {
-                    ApiError::Envelope(artifact_contract::ErrorEnvelope::new(
+                    ApiError::Envelope(idevance_artifact_contract::ErrorEnvelope::new(
                         "DELEGATION_VERIFIER_UNAVAILABLE",
                         reason.clone(),
                         None,

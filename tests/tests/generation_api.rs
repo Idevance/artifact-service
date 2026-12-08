@@ -174,7 +174,8 @@ async fn get_job_serves_the_documented_shape(pool: PgPool) {
     assert_eq!(body["poll_url"], format!("/v1/generation-jobs/{job_id}"));
 
     // 响应能反序列化为 SDK 的契约类型。
-    let typed: artifact_contract::GenerationJobResponse = serde_json::from_value(body).unwrap();
+    let typed: idevance_artifact_contract::GenerationJobResponse =
+        serde_json::from_value(body).unwrap();
     assert_eq!(typed.id, job_id);
 }
 

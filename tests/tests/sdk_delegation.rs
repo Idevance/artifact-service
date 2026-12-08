@@ -11,13 +11,13 @@ mod common;
 
 use std::sync::Arc;
 
-use artifact_contract::{
-    CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest, ListArtifactsQuery,
-    SetCurrentVersionRequest, UpdateArtifactRequest,
-};
-use cognivance_artifact_client::{
+use idevance_artifact_client::{
     Action, ArtifactResolution, CallContext, DelegationSigner, ErrorCode, GenerationJobResolution,
     ReadAction, Rs256Signer, SdkError, WriteOptions,
+};
+use idevance_artifact_contract::{
+    CreateArtifactRequest, CreateGenerationJobRequest, CreateReferenceRequest, ListArtifactsQuery,
+    SetCurrentVersionRequest, UpdateArtifactRequest,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -57,19 +57,20 @@ fn new_signer(kid: &str, key: &str) -> Rs256Signer {
 #[test]
 fn sdk_types_are_send_and_sync() {
     fn assert_send_sync<T: Send + Sync + 'static>() {}
-    assert_send_sync::<cognivance_artifact_client::DelegatingClient>();
-    assert_send_sync::<cognivance_artifact_client::DelegationToken>();
-    assert_send_sync::<cognivance_artifact_client::Request<serde_json::Value>>();
-    assert_send_sync::<cognivance_artifact_client::Delegated<artifact_contract::ArtifactResponse>>(
-    );
+    assert_send_sync::<idevance_artifact_client::DelegatingClient>();
+    assert_send_sync::<idevance_artifact_client::DelegationToken>();
+    assert_send_sync::<idevance_artifact_client::Request<serde_json::Value>>();
+    assert_send_sync::<
+        idevance_artifact_client::Delegated<idevance_artifact_contract::ArtifactResponse>,
+    >();
     assert_send_sync::<Rs256Signer>();
-    assert_send_sync::<cognivance_artifact_client::ArtifactClient>();
+    assert_send_sync::<idevance_artifact_client::ArtifactClient>();
     // `Arc<Rs256Signer>` 直接作为共享签发钩子传入。
-    let shared: cognivance_artifact_client::SharedDelegationSigner =
+    let shared: idevance_artifact_client::SharedDelegationSigner =
         Arc::new(new_signer("k", &common::SDK_KEY_PRIMARY));
     assert_eq!(shared.issuer(), "ai-pm");
     assert_eq!(shared.token_ttl().as_secs(), 120);
-    assert_send_sync::<cognivance_artifact_client::SharedDelegationSigner>();
+    assert_send_sync::<idevance_artifact_client::SharedDelegationSigner>();
 }
 
 #[sqlx::test(migrations = "../migrations")]
@@ -363,7 +364,7 @@ async fn sdk_bound_token_cannot_be_reused_for_another_request(pool: sqlx::PgPool
     };
 
     // ① 同一请求 + 同一 token：接受（合法网络重试的形态）。
-    let created: artifact_contract::ArtifactResponse =
+    let created: idevance_artifact_contract::ArtifactResponse =
         client.execute(&original, &context()).await.unwrap();
     assert_eq!(created.name, "bound");
 
@@ -371,7 +372,7 @@ async fn sdk_bound_token_cannot_be_reused_for_another_request(pool: sqlx::PgPool
     let other_body = client
         .prepare_create_artifact(&create_request("bound-other"), Some(caller))
         .unwrap();
-    let refused: Result<artifact_contract::ArtifactResponse, _> =
+    let refused: Result<idevance_artifact_contract::ArtifactResponse, _> =
         client.execute(&other_body, &context()).await;
     expect_api(refused.unwrap_err(), 403, ErrorCode::ScopeDenied);
 
@@ -381,7 +382,7 @@ async fn sdk_bound_token_cannot_be_reused_for_another_request(pool: sqlx::PgPool
     let same_bytes = client
         .prepare_create_artifact(&create_request("bound"), Some(Uuid::new_v4()))
         .unwrap();
-    let again: artifact_contract::ArtifactResponse =
+    let again: idevance_artifact_contract::ArtifactResponse =
         client.execute(&same_bytes, &context()).await.unwrap();
     assert_ne!(again.id, created.id, "unkeyed creates are not deduplicated");
 
@@ -420,7 +421,7 @@ async fn sdk_bound_token_cannot_be_reused_for_another_request(pool: sqlx::PgPool
             Some(caller),
         )
         .unwrap();
-    let refused: Result<artifact_contract::ArtifactResponse, _> = client
+    let refused: Result<idevance_artifact_contract::ArtifactResponse, _> = client
         .execute(&patch, &context().if_match(&created.etag))
         .await;
     expect_api(refused.unwrap_err(), 403, ErrorCode::ScopeDenied);
@@ -431,7 +432,7 @@ async fn sdk_bound_token_cannot_be_reused_for_another_request(pool: sqlx::PgPool
         .write_claims(original.binding().unwrap(), &grant)
         .unwrap();
     let retired_token = retired.sign_claims(&claims).unwrap();
-    let refused: Result<artifact_contract::ArtifactResponse, _> = client
+    let refused: Result<idevance_artifact_contract::ArtifactResponse, _> = client
         .execute(
             &original,
             &CallContext::new()

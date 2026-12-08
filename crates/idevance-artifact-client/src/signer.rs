@@ -232,8 +232,8 @@ mod tests {
     use super::*;
     use crate::client::{ArtifactClient, ArtifactClientConfig};
     use crate::delegation::{DELEGATION_AUDIENCE, DELEGATION_PURPOSE};
-    use artifact_contract::CreateArtifactRequest;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use idevance_artifact_contract::CreateArtifactRequest;
     use rand::rngs::OsRng;
     use rsa::pkcs1::EncodeRsaPrivateKey;
     use rsa::pkcs8::EncodePrivateKey;

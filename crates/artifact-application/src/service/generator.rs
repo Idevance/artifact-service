@@ -9,8 +9,8 @@
 //! 无有效委托（401）或动作不符（403）一律在读库前拒绝。
 
 use crate::port::repo::GeneratorRepository;
-use artifact_contract::GeneratorResponse;
 use artifact_domain::{Action, Delegation, DomainError};
+use idevance_artifact_contract::GeneratorResponse;
 use std::sync::Arc;
 
 #[derive(Clone)]

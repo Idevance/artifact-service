@@ -1,19 +1,19 @@
 [package]
-name = "cognivance-artifact-client"
-description = "Cognivance Artifact Service Rust SDK: typed API client and platform delegation signer (no platform-internal dependencies)"
+name = "idevance-artifact-client"
+description = "Idevance Artifact Service Rust SDK: typed API client and platform delegation signer (no platform-internal dependencies)"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-documentation = "https://docs.rs/cognivance-artifact-client"
-keywords = ["artifact", "client", "sdk", "cognivance"]
+documentation = "https://docs.rs/idevance-artifact-client"
+keywords = ["artifact", "client", "sdk", "idevance"]
 categories = ["web-programming"]
 
 publish = ["crates-io"]
 
 [dependencies]
-artifact-contract = { workspace = true }
+idevance-artifact-contract = { workspace = true }
 async-trait = "0.1"
 base64 = { workspace = true }
 chrono = { workspace = true }

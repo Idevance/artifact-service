@@ -1,4 +1,4 @@
-//! 领域层稳定错误。HTTP 映射在 artifact-contract / artifact-api 完成。
+//! 领域层稳定错误。HTTP 映射在 idevance-artifact-contract / artifact-api 完成。
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum DomainError {
