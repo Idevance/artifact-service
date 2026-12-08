@@ -12,6 +12,7 @@ COPY . .
 RUN cargo build --release -p artifact-api -p artifact-worker
 
 FROM debian:bookworm-slim AS runtime
+LABEL org.opencontainers.image.source="https://github.com/luqizheng/smark-artifact-service"
 # CA 证书来自 builder（buildpack-deps 自带 ca-certificates），运行层不做任何网络安装。
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /build/target/release/artifact-api /usr/local/bin/artifact-api
