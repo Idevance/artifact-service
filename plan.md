@@ -61,6 +61,8 @@ scripts/release.sh 仅执行本地验证：
 - [x] 为两个 SDK package 增加独立 README 与 docs.rs metadata。
 - [x] 将原 tag 自动发布工作流改为手动 workflow_dispatch。
 - [x] 工作流绑定 release-public Environment。
+- [x] GHCR 首次创建拆分为 `bootstrap-ghcr` 与 `publish` 两阶段；正式发布前匿名拉取验证两个 Package 已为 Public。
+- [x] 两个 Docker 镜像加入 `org.opencontainers.image.source` OCI label，支持关联到本仓库。
 - [x] README 与 AI-PM SDK integration guide 更新为 crates.io。
 - [x] 本地 release 脚本降级为只读预检，使用 cargo package，不执行 publish。
 - [x] crates.io 发布预检增加仓库归属与不可变版本 checksum 校验，支持安全重试。
