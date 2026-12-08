@@ -133,7 +133,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release-public
     permissions:
-      contents: write
+      contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -261,6 +261,14 @@ jobs:
           publish_exact_tag "$api:$staging_tag" "$api:$sha_tag"
           publish_exact_tag "$worker:$staging_tag" "$worker:$IMAGE_VERSION"
           publish_exact_tag "$worker:$staging_tag" "$worker:$sha_tag"
+
+  create-release:
+    name: create GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
