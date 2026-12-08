@@ -178,21 +178,84 @@ jobs:
         run: cargo publish -p cognivance-artifact-client --locked
       - name: login GHCR
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: build and push fixed-version images
+      - name: build, inspect, and publish immutable GHCR tags
         env:
           IMAGE_VERSION: ${{ needs.validate.outputs.version }}
           RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        shell: bash
         run: |
           set -euo pipefail
           api="ghcr.io/${GITHUB_REPOSITORY,,}"
           worker="$api/artifact-worker"
           sha_tag="sha-${RELEASE_SHA::12}"
-          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$IMAGE_VERSION" -t "$api:$sha_tag" .
-          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$IMAGE_VERSION" -t "$worker:$sha_tag" .
-          docker push "$api:$IMAGE_VERSION"
-          docker push "$api:$sha_tag"
-          docker push "$worker:$IMAGE_VERSION"
-          docker push "$worker:$sha_tag"
+          # A per-attempt staging tag lets us obtain the registry manifest
+          # digest before touching either public version/SHA reference.
+          staging_tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$staging_tag" .
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$staging_tag" .
+          docker push "$api:$staging_tag"
+          docker push "$worker:$staging_tag"
+
+          # Return 0 for an existing manifest, 1 only for a confirmed missing
+          # tag, and 2 for every other registry/auth/inspection failure.
+          # Treating unknown failures as "missing" would make the preflight unsafe.
+          inspect_digest() {
+            local ref="$1" output digest
+            if output="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>&1)"; then
+              digest="$(jq -r '.digest // empty' <<< "$output")"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+                echo "could not parse registry manifest digest for $ref: $output" >&2
+                return 2
+              }
+              printf '%s' "$digest"
+              return 0
+            fi
+            if grep -Eqi 'manifest unknown|MANIFEST_UNKNOWN|404|not found' <<< "$output"; then
+              return 1
+            fi
+            echo "registry inspection failed for $ref: $output" >&2
+            return 2
+          }
+
+          publish_exact_tag() {
+            local candidate="$1" target="$2" expected actual rc
+            expected="$(inspect_digest "$candidate")" || {
+              echo "could not inspect staging image $candidate" >&2
+              return 1
+            }
+
+            if actual="$(inspect_digest "$target")"; then
+              if [[ "$actual" == "$expected" ]]; then
+                echo "$target already exists with the exact expected digest; skipping"
+                return 0
+              fi
+              echo "$target already exists with digest $actual, expected $expected; refusing overwrite" >&2
+              return 1
+            else
+              rc=$?
+              if [[ "$rc" -ne 1 ]]; then
+                echo "cannot safely determine whether $target exists; refusing publication" >&2
+                return 1
+              fi
+            fi
+
+            docker buildx imagetools create --tag "$target" "$candidate"
+            actual="$(inspect_digest "$target")" || {
+              echo "could not verify published tag $target" >&2
+              return 1
+            }
+            [[ "$actual" == "$expected" ]] || {
+              echo "$target resolved to $actual after publication; expected $expected" >&2
+              return 1
+            }
+            echo "$target published and verified at $actual"
+          }
+
+          publish_exact_tag "$api:$staging_tag" "$api:$IMAGE_VERSION"
+          publish_exact_tag "$api:$staging_tag" "$api:$sha_tag"
+          publish_exact_tag "$worker:$staging_tag" "$worker:$IMAGE_VERSION"
+          publish_exact_tag "$worker:$staging_tag" "$worker:$sha_tag"
       - name: create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
