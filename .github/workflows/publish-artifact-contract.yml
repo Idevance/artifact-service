@@ -1,0 +1,62 @@
+name: Publish Artifact Contract
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-idevance-artifact-contract-0.1.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: release-public
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable as of 2026-12-08
+      - name: Validate release source and package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="idevance-artifact-contract") | .version')"
+          test "$version" = "0.1.0"
+          cargo test -p idevance-artifact-contract --locked
+          cargo package -p idevance-artifact-contract --list --locked
+          cargo package -p idevance-artifact-contract --locked
+      - name: Refuse an already occupied immutable version
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -o /tmp/crate.json -w '%{http_code}' https://crates.io/api/v1/crates/idevance-artifact-contract)"
+          if [[ "$status" == "200" ]] && jq -e '.versions[]? | select(.num=="0.1.0")' /tmp/crate.json >/dev/null; then
+            echo "idevance-artifact-contract 0.1.0 already exists; refusing to republish" >&2
+            exit 1
+          fi
+          [[ "$status" == "200" || "$status" == "404" ]]
+      - name: Verify crates.io token
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+        run: test -n "$CARGO_REGISTRY_TOKEN"
+      - name: Publish only idevance-artifact-contract
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+        run: cargo publish -p idevance-artifact-contract --locked
+      - name: Verify sparse index propagation
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..60}; do
+            if curl -fsS https://index.crates.io/id/ev/idevance-artifact-contract | grep -Fq '"vers":"0.1.0"'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "idevance-artifact-contract 0.1.0 did not appear in the crates.io sparse index" >&2
+          exit 1
