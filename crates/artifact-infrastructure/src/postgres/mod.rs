@@ -6,8 +6,8 @@
 
 use artifact_application::{
     ArtifactListFilter, ArtifactPatch, ArtifactRepository, AuditSink, GeneratorRepository,
-    IdempotencyOutcome, IdempotencyStore, JobCancelOutcome, JobRepository, NewArtifact, NewVersion,
-    ReferenceRepository, VersionCommitOutput, VersionRepository,
+    JobCancelOutcome, JobRepository, NewArtifact, NewVersion, ReferenceRepository,
+    VersionCommitOutput, VersionRepository,
 };
 use artifact_domain::{
     Artifact, ArtifactReference, ArtifactType, ArtifactVersion, DomainError, GenerationJob,
@@ -857,108 +857,6 @@ impl GeneratorRepository for PgGeneratorRepository {
             .map_err(|e| map_db_error(e, "get generator"))?
             .ok_or(DomainError::NotFound)?;
         row.try_into()
-    }
-}
-
-// ── IdempotencyStore ───────────────────────────────────────────────────
-
-#[derive(Clone)]
-pub struct PgIdempotencyStore {
-    pub pool: PgPool,
-}
-
-#[async_trait]
-impl IdempotencyStore for PgIdempotencyStore {
-    async fn reserve(
-        &self,
-        tenant_id: Uuid,
-        project_id: Uuid,
-        endpoint: &str,
-        idempotency_key: &str,
-        request_hash: &str,
-    ) -> Result<IdempotencyOutcome, DomainError> {
-        let mut tx = self
-            .pool
-            .begin()
-            .await
-            .map_err(|e| map_db_error(e, "idempotency begin"))?;
-        let inserted: Option<(Uuid,)> = sqlx::query_as(
-            "INSERT INTO artifact.idempotency_record \
-             (id, tenant_id, project_id, endpoint, idempotency_key, request_hash) \
-             VALUES ($1, $2, $3, $4, $5, $6) \
-             ON CONFLICT (tenant_id, project_id, endpoint, idempotency_key) DO NOTHING \
-             RETURNING id",
-        )
-        .bind(Uuid::new_v4())
-        .bind(tenant_id)
-        .bind(project_id)
-        .bind(endpoint)
-        .bind(idempotency_key)
-        .bind(request_hash)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| map_db_error(e, "idempotency reserve insert"))?;
-
-        let outcome = match inserted {
-            Some((record_id,)) => IdempotencyOutcome {
-                fresh: true,
-                replay_response: None,
-                conflicting_hash: false,
-                record_id,
-            },
-            None => {
-                let existing: Option<(String, Option<serde_json::Value>, Uuid)> = sqlx::query_as(
-                    "SELECT request_hash, response_snapshot, id \
-                     FROM artifact.idempotency_record \
-                     WHERE tenant_id = $1 AND project_id = $2 AND endpoint = $3 AND idempotency_key = $4",
-                )
-                .bind(tenant_id)
-                .bind(project_id)
-                .bind(endpoint)
-                .bind(idempotency_key)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(|e| map_db_error(e, "idempotency reserve select"))?;
-                match existing {
-                    Some((hash, snapshot, record_id)) => IdempotencyOutcome {
-                        fresh: false,
-                        replay_response: snapshot,
-                        conflicting_hash: hash != request_hash,
-                        record_id,
-                    },
-                    None => {
-                        // 理论不可达：INSERT 冲突但 SELECT 未见（并发已完成清理）。
-                        return Err(DomainError::IdempotencyKeyReused(
-                            "idempotency record vanished; retry".into(),
-                        ));
-                    }
-                }
-            }
-        };
-        tx.commit()
-            .await
-            .map_err(|e| map_db_error(e, "idempotency commit"))?;
-        Ok(outcome)
-    }
-
-    async fn complete(
-        &self,
-        record_id: Uuid,
-        response_snapshot: serde_json::Value,
-        resource_id: Option<Uuid>,
-    ) -> Result<(), DomainError> {
-        sqlx::query(
-            "UPDATE artifact.idempotency_record \
-             SET response_snapshot = $2, resource_id = $3 \
-             WHERE id = $1 AND response_snapshot IS NULL",
-        )
-        .bind(record_id)
-        .bind(response_snapshot)
-        .bind(resource_id)
-        .execute(&self.pool)
-        .await
-        .map_err(|e| map_db_error(e, "idempotency complete"))?;
-        Ok(())
     }
 }
 

@@ -8,7 +8,6 @@ pub mod service;
 
 pub use port::audit::AuditSink;
 pub use port::auth::{DelegationVerifier, VerificationError};
-pub use port::idempotency::{IdempotencyOutcome, IdempotencyStore};
 pub use port::keyed_create::{
     IdempotencyInput, KeyedArtifactCreateError, KeyedArtifactCreateOutcome,
     KeyedArtifactCreationPort, ValidatedCreateArtifactRequest,
