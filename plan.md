@@ -26,7 +26,7 @@
 1. 操作者明确输入已审查的 vMAJOR.MINOR.PATCH tag。
 2. Validate job checkout 精确 tag，校验 tag 格式、tag commit 位于 main 历史、服务版本与 tag 一致。
 3. Validate job 检查 SDK crate 版本一致、package 文件清单、Contract 完整打包验证与 Client all-features build；并检查 crates.io crate 归属及版本归档 SHA-256。
-4. Publish job 绑定 GitHub Environment `release-public`。Required reviewers 已由用户确认启用，Deployment branches 已由用户确认限制为 `main`；crates.io 凭证仅从该 Environment Secret `CRATES_RELEASE_PUBLIC` 读取。
+4. 发布分两次手动 dispatch：第一次选择 `mode=bootstrap-ghcr`，仅推送带 source label 的 bootstrap 镜像以创建两个 GHCR Package，不发布 crate、不创建 Release；用户在 GitHub UI 将两个 Package 改为 Public，并核验 repository linkage 与最小写入/管理权限。第二次选择 `mode=publish`；工作流先匿名拉取两个 bootstrap 标签，只有都可匿名拉取才继续 crates.io 与正式 GHCR 标签发布。Publish job 两种模式均绑定 `release-public` Environment。Required reviewers 已由用户确认启用，Deployment branches 已由用户确认限制为 `main`；crates.io 凭证仅从该 Environment Secret `CRATES_RELEASE_PUBLIC` 读取，bootstrap 模式不读取 crates.io secret。
 5. 按 Contract → Client 顺序发布 crates.io；重跑时只有仓库归属与当前版本归档校验和完全匹配才跳过，冲突即 fail-closed。
 6. 构建并推送 GHCR 固定版本与 SHA 标签。
 7. 创建 GitHub Release。
@@ -37,7 +37,7 @@
 
 - 已由用户在 GitHub Settings → Environments → `release-public` 确认 Required reviewers 已启用，Deployment branches 仅允许 `main`。
 - 已由用户确认创建 `CRATES_RELEASE_PUBLIC`；必须是 `release-public` Environment Secret，不得放在 Repository Secrets。
-- GHCR 当前尚无两个 Package；首次推送后需检查 `smark-artifact-service` 与 `artifact-worker` 均为 Public、关联本仓库，并核验 Actions 的最小写入/管理权限。
+- GHCR 当前尚无两个 Package；先运行 `mode=bootstrap-ghcr` 创建后，需在 UI 将 `smark-artifact-service` 与 `artifact-worker` 均改为 Public，确认关联本仓库并核验 Actions 的最小写入/管理权限。正式 `mode=publish` 会通过匿名拉取再次验证 Public 可读。
 
 工作流自身的 main 分支检查只是纵深防御；可信的 main-only 发布边界由 `release-public` Environment 的 Deployment branches 外部策略提供。Environment 的 Required reviewers 与 main-only 策略已由用户确认配置。
 
