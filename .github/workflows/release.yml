@@ -12,7 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: public-release-${{ inputs.tag }}
+  # Serialize all public releases, not only retries of the same tag:
+  # distinct version tags can still share the same commit-SHA image tag.
+  group: public-release
   cancel-in-progress: false
 
 jobs:
@@ -178,7 +180,7 @@ jobs:
         run: cargo publish -p cognivance-artifact-client --locked
       - name: login GHCR
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: build, inspect, and publish immutable GHCR tags
+      - name: build, inspect, and publish digest-guarded GHCR tags
         env:
           IMAGE_VERSION: ${{ needs.validate.outputs.version }}
           RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
@@ -190,6 +192,9 @@ jobs:
           sha_tag="sha-${RELEASE_SHA::12}"
           # A per-attempt staging tag lets us obtain the registry manifest
           # digest before touching either public version/SHA reference.
+          # Candidate tags are intentionally retained for audit/debugging:
+          # deleting GHCR package versions needs package-admin/delete authority
+          # and can remove all tags sharing that manifest, not just this alias.
           staging_tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 
           docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$staging_tag" .
