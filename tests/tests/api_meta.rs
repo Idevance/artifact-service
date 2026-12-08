@@ -40,13 +40,9 @@ async fn ready_reports_configured_file_service_adapter(pool: sqlx::PgPool) {
     };
     let (storage, mode) = artifact_api::storage_from_config(Some(&settings));
     assert_eq!(mode, "file_service_adapter");
-    let base = common::spawn_app_with_storage_mode(
-        pool,
-        artifact_api::default_verifier(),
-        storage,
-        mode,
-    )
-    .await;
+    let base =
+        common::spawn_app_with_storage_mode(pool, artifact_api::default_verifier(), storage, mode)
+            .await;
     let client = ArtifactClient::new(ArtifactClientConfig::new(&base)).unwrap();
     let ready = client.ready().await.unwrap();
     assert_eq!(ready.components.file_storage, "file_service_adapter");
@@ -64,13 +60,9 @@ async fn ready_reports_invalid_file_service_configuration(pool: sqlx::PgPool) {
     };
     let (storage, mode) = artifact_api::storage_from_config(Some(&settings));
     assert_eq!(mode, "protocol_blocked_config_invalid");
-    let base = common::spawn_app_with_storage_mode(
-        pool,
-        artifact_api::default_verifier(),
-        storage,
-        mode,
-    )
-    .await;
+    let base =
+        common::spawn_app_with_storage_mode(pool, artifact_api::default_verifier(), storage, mode)
+            .await;
     let client = ArtifactClient::new(ArtifactClientConfig::new(&base)).unwrap();
     let ready = client.ready().await.unwrap();
     assert_eq!(
