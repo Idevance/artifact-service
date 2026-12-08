@@ -30,16 +30,56 @@ jobs:
           cargo test -p idevance-artifact-contract --locked
           cargo package -p idevance-artifact-contract --list --locked
           cargo package -p idevance-artifact-contract --locked
-      - name: Refuse an already occupied immutable version
+      - name: Check immutable crates.io version
         shell: bash
         run: |
           set -euo pipefail
-          status="$(curl -sS -o /tmp/crate.json -w '%{http_code}' https://crates.io/api/v1/crates/idevance-artifact-contract)"
-          if [[ "$status" == "200" ]] && jq -e '.versions[]? | select(.num=="0.1.0")' /tmp/crate.json >/dev/null; then
-            echo "idevance-artifact-contract 0.1.0 already exists; refusing to republish" >&2
+
+          api_url="https://crates.io/api/v1/crates/idevance-artifact-contract"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          # Retry transient HTTP failures and transport errors. A failed request
+          # must never be interpreted as evidence that the crate/version is absent.
+          if ! status="$(curl --silent --show-error \
+            --retry 5 --retry-delay 2 --retry-max-time 60 \
+            --connect-timeout 10 --max-time 30 \
+            --output "$response_file" --write-out '%{http_code}' "$api_url")"; then
+            echo "Unable to query crates.io after bounded retries; refusing to publish." >&2
+            cat "$response_file" >&2 || true
             exit 1
           fi
-          [[ "$status" == "200" || "$status" == "404" ]]
+
+          case "$status" in
+            200)
+              if ! jq -e '.versions | type == "array"' "$response_file" >/dev/null; then
+                echo "Unexpected crates.io API response (HTTP 200); refusing to publish." >&2
+                cat "$response_file" >&2
+                exit 1
+              fi
+
+              if jq -e '.versions[]? | select(.num == "0.1.0")' "$response_file" >/dev/null; then
+                echo "idevance-artifact-contract 0.1.0 already exists; refusing to republish." >&2
+                exit 1
+              fi
+              echo "idevance-artifact-contract exists, but version 0.1.0 is not listed; publication may proceed."
+              ;;
+            404)
+              # crates.io returns this structured error when the crate name is
+              # not present. Any other 404 body is treated as an unknown failure.
+              if ! jq -e 'any(.errors[]?; .detail == "Not Found")' "$response_file" >/dev/null; then
+                echo "Unrecognized crates.io HTTP 404 response; refusing to publish." >&2
+                cat "$response_file" >&2
+                exit 1
+              fi
+              echo "idevance-artifact-contract is not present on crates.io; publication may proceed."
+              ;;
+            *)
+              echo "Unexpected crates.io HTTP status $status; refusing to publish." >&2
+              cat "$response_file" >&2
+              exit 1
+              ;;
+          esac
       - name: Verify crates.io token
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
