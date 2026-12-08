@@ -1,49 +1,444 @@
-name: release
+name: public release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing, reviewed release tag (for example v0.1.1)"
+        required: true
+        type: string
+      mode:
+        description: "Use publish-sdk for crates.io SDK only; bootstrap-ghcr then publish for GHCR images and GitHub Release"
+        required: true
+        type: choice
+        options:
+          - bootstrap-ghcr
+          - publish-sdk
+          - publish
+        default: bootstrap-ghcr
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  # Serialize all public releases, not only retries of the same tag:
+  # distinct version tags can still share the same commit-SHA image tag.
+  group: public-release
   cancel-in-progress: false
 
 jobs:
-  publish-image:
-    name: build & publish image (GHCR)
+  validate:
+    name: validate release source and packages
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release_sha: ${{ steps.version.outputs.release_sha }}
+      contract_published: ${{ steps.preflight.outputs.contract_published }}
+      client_published: ${{ steps.preflight.outputs.client_published }}
+      contract_exists: ${{ steps.preflight.outputs.contract_exists }}
+      client_exists: ${{ steps.preflight.outputs.client_exists }}
+      sdk_version: ${{ steps.packages.outputs.sdk_version }}
     steps:
-      - uses: actions/checkout@v4
-      # 两个镜像共用同一个 builder 阶段：第二个构建直接复用层缓存。
-      - name: build images
-        run: |
-          docker build \
-            --build-arg ARTIFACT_GIT_SHA=${GITHUB_SHA} \
-            -t ghcr.io/${{ github.repository }}:${GITHUB_REF_NAME} \
-            -t ghcr.io/${{ github.repository }}:latest .
-          docker build \
-            --build-arg ARTIFACT_GIT_SHA=${GITHUB_SHA} \
-            -f Dockerfile.worker \
-            -t ghcr.io/${{ github.repository }}/artifact-worker:${GITHUB_REF_NAME} \
-            -t ghcr.io/${{ github.repository }}/artifact-worker:latest .
-      - name: login GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-      - name: push
-        run: |
-          docker push ghcr.io/${{ github.repository }}:${GITHUB_REF_NAME}
-          docker push ghcr.io/${{ github.repository }}:latest
-          docker push ghcr.io/${{ github.repository }}/artifact-worker:${GITHUB_REF_NAME}
-          docker push ghcr.io/${{ github.repository }}/artifact-worker:latest
-
-  github-release:
-    name: github release
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable as of 2026-12-08
+      - name: validate tag and main ancestry
+        id: version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          # workflow_dispatch can be launched against a non-default branch.
+          # Require the trusted main-branch workflow definition before any
+          # release validation or Environment-gated publication can proceed.
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "release workflow must be dispatched from main (got $GITHUB_REF)" >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be vMAJOR.MINOR.PATCH"; exit 1; }
+          git fetch origin main --no-tags
+          git merge-base --is-ancestor HEAD origin/main
+          version="${RELEASE_TAG#v}"
+          release_sha="$(git rev-parse HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+          workspace_version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -n1)"
+          [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
+      - name: validate SDK versions and package contents
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
+        id: packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          contract="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="artifact-contract") | .version')"
+          client="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="cognivance-artifact-client") | .version')"
+          [[ "$contract" == "$client" ]] || { echo "SDK crate versions differ: $contract / $client"; exit 1; }
+          echo "sdk_version=$contract" >> "$GITHUB_OUTPUT"
+          cargo package -p artifact-contract --list --locked
+          cargo package -p cognivance-artifact-client --list --locked
+          # Package both SDK crates in one Cargo invocation. The client has a
+          # path+version dependency on artifact-contract; during first publish
+          # that version is not yet in crates.io, so packaging the client alone
+          # cannot resolve it from the registry. The joint package operation
+          # resolves the local workspace dependency and creates both archives
+          # for the checksum preflight below.
+          cargo package -p artifact-contract -p cognivance-artifact-client --locked
+          cargo check -p cognivance-artifact-client --all-features --locked
+      - name: verify crates.io repository metadata and immutable version checksums
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
+        id: preflight
+        env:
+          SDK_VERSION: ${{ steps.packages.outputs.sdk_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_crate() {
+            local crate="$1" output_name response status repository checksum
+            case "$crate" in
+              artifact-contract) output_name="contract_published"; exists_name="contract_exists" ;;
+              cognivance-artifact-client) output_name="client_published"; exists_name="client_exists" ;;
+              *) echo "unexpected crate: $crate" >&2; return 1 ;;
+            esac
+            response="$(mktemp)"
+            status="$(curl -sS -o "$response" -w '%{http_code}' -H 'User-Agent: smark-artifact-service-release-check' "https://crates.io/api/v1/crates/$crate")"
+            case "$status" in
+              404)
+                echo "${exists_name}=false" >> "$GITHUB_OUTPUT"
+                echo "${output_name}=false" >> "$GITHUB_OUTPUT"
+                ;;
+              200)
+                echo "${exists_name}=true" >> "$GITHUB_OUTPUT"
+                repository="$(jq -r '.crate.repository // empty' "$response")"
+                if [[ "$repository" != "https://github.com/luqizheng/smark-artifact-service" ]]; then
+                  echo "$crate declares different repository metadata; refusing publication" >&2
+                  rm -f "$response"
+                  exit 1
+                fi
+                checksum="$(jq -r --arg version "$SDK_VERSION" '.versions[]? | select(.num == $version) | .checksum' "$response" | head -n1)"
+                if [[ -n "$checksum" ]]; then
+                  local_file="target/package/$crate-$SDK_VERSION.crate"
+                  local_checksum="$(sha256sum "$local_file" | awk '{print $1}')"
+                  if [[ "$checksum" != "$local_checksum" ]]; then
+                    echo "$crate $SDK_VERSION already exists with a different checksum; refusing immutable-version overwrite" >&2
+                    rm -f "$response"
+                    exit 1
+                  fi
+                  echo "${output_name}=true" >> "$GITHUB_OUTPUT"
+                else
+                  echo "${output_name}=false" >> "$GITHUB_OUTPUT"
+                fi
+                ;;
+              *)
+                echo "crates.io check failed for $crate (HTTP $status)" >&2
+                rm -f "$response"
+                exit 1
+                ;;
+            esac
+            rm -f "$response"
+          }
+          check_crate artifact-contract
+          check_crate cognivance-artifact-client
+
+  publish:
+    name: publish SDK and/or GHCR images
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: release-public
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.validate.outputs.release_sha }}
+          fetch-depth: 0
+      - name: verify selected tag still points to validated commit
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        run: |
+          git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          test "$(git rev-list -n1 "$RELEASE_TAG")" = "$RELEASE_SHA"
+      - name: verify GHCR bootstrap packages are publicly pullable
+        if: inputs.mode == 'publish'
+        env:
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Personal-account GHCR packages are private by default on first push.
+          # Do this anonymous pull before publishing any irreversible crates.io artifact.
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          bootstrap_tag="bootstrap-${RELEASE_SHA::12}"
+          docker pull "ghcr.io/${GITHUB_REPOSITORY,,}:$bootstrap_tag"
+          docker pull "ghcr.io/${GITHUB_REPOSITORY,,}/artifact-worker:$bootstrap_tag"
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable as of 2026-12-08
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
+      - name: verify crates.io credential is configured
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+        run: |
+          test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES_RELEASE_PUBLIC Environment secret is required"; exit 1; }
+      - name: verify existing crates.io crate owners
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+          EXPECTED_CRATE_OWNER: luqizheng
+          CONTRACT_EXISTS: ${{ needs.validate.outputs.contract_exists }}
+          CLIENT_EXISTS: ${{ needs.validate.outputs.client_exists }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_owner() {
+            local crate="$1" response status
+            response="$(mktemp)"
+            status="$(curl -sS -o "$response" -w '%{http_code}' \
+              -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN}" \
+              -H 'Accept: application/json' \
+              -H 'User-Agent: smark-artifact-service-release-check' \
+              "https://crates.io/api/v1/crates/$crate/owners")"
+            if [[ "$status" != "200" ]]; then
+              echo "cannot verify owners for existing crate $crate (HTTP $status)" >&2
+              cat "$response" >&2
+              rm -f "$response"
+              return 1
+            fi
+            if ! jq -e --arg expected "$EXPECTED_CRATE_OWNER" \
+              '.users | (type == "array" and any(.[]; .login == $expected))' "$response" >/dev/null; then
+              echo "$crate does not list expected crates.io user owner $EXPECTED_CRATE_OWNER; refusing publication" >&2
+              jq -r '.users[]?.login // empty' "$response" >&2 || true
+              rm -f "$response"
+              return 1
+            fi
+            echo "$crate owner verified: $EXPECTED_CRATE_OWNER"
+            rm -f "$response"
+          }
+          if [[ "$CONTRACT_EXISTS" == "true" ]]; then check_owner artifact-contract; fi
+          if [[ "$CLIENT_EXISTS" == "true" ]]; then check_owner cognivance-artifact-client; fi
+      - name: publish artifact-contract to crates.io
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.contract_published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+        run: cargo publish -p artifact-contract --locked
+      - name: verify first-published artifact-contract owner
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.contract_exists != 'true' && needs.validate.outputs.contract_published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+          EXPECTED_CRATE_OWNER: luqizheng
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(mktemp)"
+          status="$(curl -sS -o "$response" -w '%{http_code}' \
+            -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN}" \
+            -H 'Accept: application/json' \
+            -H 'User-Agent: smark-artifact-service-release-check' \
+            https://crates.io/api/v1/crates/artifact-contract/owners)"
+          [[ "$status" == "200" ]] || { echo "cannot verify first-published artifact-contract owners (HTTP $status)" >&2; cat "$response" >&2; exit 1; }
+          jq -e --arg expected "$EXPECTED_CRATE_OWNER" \
+            '.users | (type == "array" and any(.[]; .login == $expected))' "$response" >/dev/null || {
+              echo "artifact-contract does not list expected owner $EXPECTED_CRATE_OWNER after first publication" >&2
+              jq -r '.users[]?.login // empty' "$response" >&2 || true
+              exit 1
+            }
+          echo "first-published artifact-contract owner verified: $EXPECTED_CRATE_OWNER"
+      - name: wait for artifact-contract sparse index propagation
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_published != 'true'
+        env:
+          SDK_VERSION: ${{ needs.validate.outputs.sdk_version }}
+        run: |
+          set -euo pipefail
+          index_url="https://index.crates.io/ar/ti/artifact-contract"
+          for attempt in {1..60}; do
+            if curl -fsS "$index_url" | grep -Fq "\"vers\":\"$SDK_VERSION\""; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "artifact-contract $SDK_VERSION did not appear in the crates.io sparse index" >&2
+          exit 1
+      - name: publish cognivance-artifact-client to crates.io
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+        run: cargo publish -p cognivance-artifact-client --locked
+      - name: verify first-published cognivance-artifact-client owner
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_exists != 'true' && needs.validate.outputs.client_published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
+          EXPECTED_CRATE_OWNER: luqizheng
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(mktemp)"
+          status="$(curl -sS -o "$response" -w '%{http_code}' \
+            -H "Authorization: Bearer ${CARGO_REGISTRY_TOKEN}" \
+            -H 'Accept: application/json' \
+            -H 'User-Agent: smark-artifact-service-release-check' \
+            https://crates.io/api/v1/crates/cognivance-artifact-client/owners)"
+          [[ "$status" == "200" ]] || { echo "cannot verify first-published cognivance-artifact-client owners (HTTP $status)" >&2; cat "$response" >&2; exit 1; }
+          jq -e --arg expected "$EXPECTED_CRATE_OWNER" \
+            '.users | (type == "array" and any(.[]; .login == $expected))' "$response" >/dev/null || {
+              echo "cognivance-artifact-client does not list expected owner $EXPECTED_CRATE_OWNER after first publication" >&2
+              jq -r '.users[]?.login // empty' "$response" >&2 || true
+              exit 1
+            }
+          echo "first-published cognivance-artifact-client owner verified: $EXPECTED_CRATE_OWNER"
+      - name: login GHCR
+        if: inputs.mode == 'bootstrap-ghcr' || inputs.mode == 'publish'
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: bootstrap GHCR packages only (no crates or release tags)
+        if: inputs.mode == 'bootstrap-ghcr'
+        env:
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="ghcr.io/${GITHUB_REPOSITORY,,}"
+          worker="$api/artifact-worker"
+          bootstrap_tag="bootstrap-${RELEASE_SHA::12}"
+          candidate_tag="candidate-bootstrap-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$candidate_tag" .
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$candidate_tag" .
+          docker push "$api:$candidate_tag"
+          docker push "$worker:$candidate_tag"
+
+          inspect_digest() {
+            local ref="$1" output digest
+            if output="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>&1)"; then
+              digest="$(jq -r '.digest // empty' <<< "$output")"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "invalid digest for $ref: $output" >&2; return 2; }
+              printf '%s' "$digest"
+              return 0
+            fi
+            if grep -Eqi 'manifest unknown|MANIFEST_UNKNOWN|unexpected status from (HEAD|GET) request .*: 404 Not Found' <<< "$output"; then
+              return 1
+            fi
+            echo "registry inspection failed for $ref: $output" >&2
+            return 2
+          }
+
+          pin_bootstrap_tag() {
+            local source="$1" target="$2" expected actual rc
+            expected="$(inspect_digest "$source")" || { echo "cannot inspect $source" >&2; return 1; }
+            if actual="$(inspect_digest "$target")"; then
+              [[ "$actual" == "$expected" ]] || { echo "$target exists with a different digest; refusing overwrite" >&2; return 1; }
+              echo "$target already points to the expected digest"
+              return 0
+            else
+              rc=$?
+              [[ "$rc" -eq 1 ]] || { echo "cannot safely determine whether $target exists" >&2; return 1; }
+            fi
+            docker buildx imagetools create --tag "$target" "$source"
+            actual="$(inspect_digest "$target")" || { echo "cannot verify $target after creation" >&2; return 1; }
+            [[ "$actual" == "$expected" ]] || { echo "$target digest mismatch after creation" >&2; return 1; }
+          }
+
+          pin_bootstrap_tag "$api:$candidate_tag" "$api:$bootstrap_tag"
+          pin_bootstrap_tag "$worker:$candidate_tag" "$worker:$bootstrap_tag"
+          echo "GHCR packages created. They are expected to be Private initially."
+          echo "Set BOTH packages to Public and verify repository linkage and minimal write/admin access before dispatching mode=publish."
+
+      - name: build, inspect, and publish digest-guarded GHCR tags
+        if: inputs.mode == 'publish'
+        env:
+          IMAGE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="ghcr.io/${GITHUB_REPOSITORY,,}"
+          worker="$api/artifact-worker"
+          sha_tag="sha-${RELEASE_SHA::12}"
+          # A per-attempt staging tag lets us obtain the registry manifest
+          # digest before touching either public version/SHA reference.
+          # Candidate tags are intentionally retained for audit/debugging:
+          # deleting GHCR package versions needs package-admin/delete authority
+          # and can remove all tags sharing that manifest, not just this alias.
+          staging_tag="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$staging_tag" .
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$staging_tag" .
+          docker push "$api:$staging_tag"
+          docker push "$worker:$staging_tag"
+
+          # Return 0 for an existing manifest, 1 only for a confirmed missing
+          # tag, and 2 for every other registry/auth/inspection failure.
+          # Treating unknown failures as "missing" would make the preflight unsafe.
+          inspect_digest() {
+            local ref="$1" output digest
+            if output="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>&1)"; then
+              digest="$(jq -r '.digest // empty' <<< "$output")"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+                echo "could not parse registry manifest digest for $ref: $output" >&2
+                return 2
+              }
+              printf '%s' "$digest"
+              return 0
+            fi
+            if grep -Eqi 'manifest unknown|MANIFEST_UNKNOWN|unexpected status from (HEAD|GET) request .*: 404 Not Found' <<< "$output"; then
+              return 1
+            fi
+            echo "registry inspection failed for $ref: $output" >&2
+            return 2
+          }
+
+          publish_exact_tag() {
+            local candidate="$1" target="$2" expected actual rc
+            expected="$(inspect_digest "$candidate")" || {
+              echo "could not inspect staging image $candidate" >&2
+              return 1
+            }
+
+            if actual="$(inspect_digest "$target")"; then
+              if [[ "$actual" == "$expected" ]]; then
+                echo "$target already exists with the exact expected digest; skipping"
+                return 0
+              fi
+              echo "$target already exists with digest $actual, expected $expected; refusing overwrite" >&2
+              return 1
+            else
+              rc=$?
+              if [[ "$rc" -ne 1 ]]; then
+                echo "cannot safely determine whether $target exists; refusing publication" >&2
+                return 1
+              fi
+            fi
+
+            docker buildx imagetools create --tag "$target" "$candidate"
+            actual="$(inspect_digest "$target")" || {
+              echo "could not verify published tag $target" >&2
+              return 1
+            }
+            [[ "$actual" == "$expected" ]] || {
+              echo "$target resolved to $actual after publication; expected $expected" >&2
+              return 1
+            }
+            echo "$target published and verified at $actual"
+          }
+
+          publish_exact_tag "$api:$staging_tag" "$api:$IMAGE_VERSION"
+          publish_exact_tag "$api:$staging_tag" "$api:$sha_tag"
+          publish_exact_tag "$worker:$staging_tag" "$worker:$IMAGE_VERSION"
+          publish_exact_tag "$worker:$staging_tag" "$worker:$sha_tag"
+
+  create-release:
+    if: inputs.mode == 'publish'
+    name: create GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: create GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ inputs.tag }}
           generate_release_notes: true
