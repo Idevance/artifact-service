@@ -211,7 +211,7 @@ jobs:
               printf '%s' "$digest"
               return 0
             fi
-            if grep -Eqi 'manifest unknown|MANIFEST_UNKNOWN|404|not found' <<< "$output"; then
+            if grep -Eqi 'manifest unknown|MANIFEST_UNKNOWN|unexpected status from (HEAD|GET) request .*: 404 Not Found' <<< "$output"; then
               return 1
             fi
             echo "registry inspection failed for $ref: $output" >&2
