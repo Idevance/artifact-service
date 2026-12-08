@@ -42,6 +42,21 @@ use crate::seecode_adapter::{
 /// 执行循环轮询间隔（与 claim 窗口解耦；claim 自身有 SKIP LOCKED 去重）。
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
+/// Ensures a spawned heartbeat task is aborted when its owner is dropped.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl AbortOnDrop {
+    fn abort(&self) {
+        self.0.abort();
+    }
+}
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// 心跳信号。
 #[derive(Debug)]
 enum HeartbeatSignal {
@@ -191,7 +206,7 @@ impl Executor {
         let hb_coordination = self.coordination.clone();
         let hb_job = job.clone();
         let hb_seconds = self.lease_seconds;
-        let heartbeat_handle = tokio::spawn(async move {
+        let heartbeat_handle = AbortOnDrop(tokio::spawn(async move {
             let period = Duration::from_secs((hb_seconds / 3).max(1) as u64);
             let mut tick = interval(period);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -225,7 +240,7 @@ impl Executor {
                     }
                 }
             }
-        });
+        }));
 
         // 渲染与心跳并发：取消/超时路径 drop 渲染 future → 沙箱子进程
         // kill_on_drop 强杀（强杀语义的进程层，ART-03B-02）。
@@ -513,4 +528,41 @@ impl Executor {
 /// 诊断摘要入库前清洗（复用应用层 sanitize；不携带输入正文）。
 fn sanitize_message(message: &str) -> String {
     artifact_application::sanitize_diagnostic(Some(message)).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod heartbeat_guard_tests {
+    use super::AbortOnDrop;
+    use std::future::pending;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn dropping_guard_aborts_heartbeat_task() {
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (dropped_tx, dropped_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            struct NotifyOnDrop(Option<tokio::sync::oneshot::Sender<()>>);
+            impl Drop for NotifyOnDrop {
+                fn drop(&mut self) {
+                    if let Some(tx) = self.0.take() {
+                        let _ = tx.send(());
+                    }
+                }
+            }
+            let _notify = NotifyOnDrop(Some(dropped_tx));
+            let _ = started_tx.send(());
+            pending::<()>().await;
+        });
+
+        let guard = AbortOnDrop(task);
+        tokio::time::timeout(Duration::from_secs(1), started_rx)
+            .await
+            .expect("heartbeat task should start")
+            .expect("start notification should be sent");
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(1), dropped_rx)
+            .await
+            .expect("heartbeat task should be aborted promptly")
+            .expect("drop notification should be sent");
+    }
 }
