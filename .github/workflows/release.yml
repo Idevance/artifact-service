@@ -8,11 +8,12 @@ on:
         required: true
         type: string
       mode:
-        description: "First run bootstrap-ghcr to create packages; after setting both Public, run publish"
+        description: "Use publish-sdk for crates.io SDK only; bootstrap-ghcr then publish for GHCR images and GitHub Release"
         required: true
         type: choice
         options:
           - bootstrap-ghcr
+          - publish-sdk
           - publish
         default: bootstrap-ghcr
 
@@ -68,7 +69,7 @@ jobs:
           workspace_version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -n1)"
           [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
       - name: validate SDK versions and package contents
-        if: inputs.mode == 'publish'
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
         id: packages
         shell: bash
         run: |
@@ -88,7 +89,7 @@ jobs:
           cargo package -p artifact-contract -p cognivance-artifact-client --locked
           cargo check -p cognivance-artifact-client --all-features --locked
       - name: verify crates.io repository metadata and immutable version checksums
-        if: inputs.mode == 'publish'
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
         id: preflight
         env:
           SDK_VERSION: ${{ steps.packages.outputs.sdk_version }}
@@ -178,15 +179,15 @@ jobs:
           docker pull "ghcr.io/${GITHUB_REPOSITORY,,}/artifact-worker:$bootstrap_tag"
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable as of 2026-12-08
-        if: inputs.mode == 'publish'
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
       - name: verify crates.io credential is configured
-        if: inputs.mode == 'publish'
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: |
           test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES_RELEASE_PUBLIC Environment secret is required"; exit 1; }
       - name: verify existing crates.io crate owners
-        if: inputs.mode == 'publish'
+        if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
           EXPECTED_CRATE_OWNER: luqizheng
@@ -222,12 +223,12 @@ jobs:
           if [[ "$CONTRACT_EXISTS" == "true" ]]; then check_owner artifact-contract; fi
           if [[ "$CLIENT_EXISTS" == "true" ]]; then check_owner cognivance-artifact-client; fi
       - name: publish artifact-contract to crates.io
-        if: inputs.mode == 'publish' && needs.validate.outputs.contract_published != 'true'
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: cargo publish -p artifact-contract --locked
       - name: verify first-published artifact-contract owner
-        if: inputs.mode == 'publish' && needs.validate.outputs.contract_exists != 'true' && needs.validate.outputs.contract_published != 'true'
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.contract_exists != 'true' && needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
           EXPECTED_CRATE_OWNER: luqizheng
@@ -249,7 +250,7 @@ jobs:
             }
           echo "first-published artifact-contract owner verified: $EXPECTED_CRATE_OWNER"
       - name: wait for artifact-contract sparse index propagation
-        if: inputs.mode == 'publish' && needs.validate.outputs.client_published != 'true'
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_published != 'true'
         env:
           SDK_VERSION: ${{ needs.validate.outputs.sdk_version }}
         run: |
@@ -264,12 +265,12 @@ jobs:
           echo "artifact-contract $SDK_VERSION did not appear in the crates.io sparse index" >&2
           exit 1
       - name: publish cognivance-artifact-client to crates.io
-        if: inputs.mode == 'publish' && needs.validate.outputs.client_published != 'true'
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: cargo publish -p cognivance-artifact-client --locked
       - name: verify first-published cognivance-artifact-client owner
-        if: inputs.mode == 'publish' && needs.validate.outputs.client_exists != 'true' && needs.validate.outputs.client_published != 'true'
+        if: (inputs.mode == 'publish' || inputs.mode == 'publish-sdk') && needs.validate.outputs.client_exists != 'true' && needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
           EXPECTED_CRATE_OWNER: luqizheng
@@ -429,7 +430,7 @@ jobs:
           publish_exact_tag "$worker:$staging_tag" "$worker:$sha_tag"
 
   create-release:
-    if: inputs.mode == 'publish'
+    if: inputs.mode == 'publish' || inputs.mode == 'publish-sdk'
     name: create GitHub Release
     needs: publish
     runs-on: ubuntu-latest
