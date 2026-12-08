@@ -38,6 +38,13 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          # workflow_dispatch can be launched against a non-default branch.
+          # Require the trusted main-branch workflow definition before any
+          # release validation or Environment-gated publication can proceed.
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "release workflow must be dispatched from main (got $GITHUB_REF)" >&2
+            exit 1
+          }
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be vMAJOR.MINOR.PATCH"; exit 1; }
           git fetch origin main --no-tags
           git merge-base --is-ancestor HEAD origin/main
