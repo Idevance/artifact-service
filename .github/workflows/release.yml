@@ -7,6 +7,14 @@ on:
         description: "Existing, reviewed release tag (for example v0.1.1)"
         required: true
         type: string
+      mode:
+        description: "First run bootstrap-ghcr to create packages; after setting both Public, run publish"
+        required: true
+        type: choice
+        options:
+          - bootstrap-ghcr
+          - publish
+        default: bootstrap-ghcr
 
 permissions:
   contents: read
@@ -60,6 +68,7 @@ jobs:
           workspace_version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -n1)"
           [[ "$workspace_version" == "$version" ]] || { echo "tag version $version != workspace version $workspace_version"; exit 1; }
       - name: validate SDK versions and package contents
+        if: inputs.mode == 'publish'
         id: packages
         shell: bash
         run: |
@@ -79,6 +88,7 @@ jobs:
           cargo package -p artifact-contract -p cognivance-artifact-client --locked
           cargo check -p cognivance-artifact-client --all-features --locked
       - name: verify crates.io repository metadata and immutable version checksums
+        if: inputs.mode == 'publish'
         id: preflight
         env:
           SDK_VERSION: ${{ steps.packages.outputs.sdk_version }}
@@ -153,13 +163,30 @@ jobs:
         run: |
           git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           test "$(git rev-list -n1 "$RELEASE_TAG")" = "$RELEASE_SHA"
+      - name: verify GHCR bootstrap packages are publicly pullable
+        if: inputs.mode == 'publish'
+        env:
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Personal-account GHCR packages are private by default on first push.
+          # Do this anonymous pull before publishing any irreversible crates.io artifact.
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          bootstrap_tag="bootstrap-${RELEASE_SHA::12}"
+          docker pull "ghcr.io/${GITHUB_REPOSITORY,,}:$bootstrap_tag"
+          docker pull "ghcr.io/${GITHUB_REPOSITORY,,}/artifact-worker:$bootstrap_tag"
+
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable as of 2026-12-08
+        if: inputs.mode == 'publish'
       - name: verify crates.io credential is configured
+        if: inputs.mode == 'publish'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: |
           test -n "$CARGO_REGISTRY_TOKEN" || { echo "CRATES_RELEASE_PUBLIC Environment secret is required"; exit 1; }
       - name: verify existing crates.io crate owners
+        if: inputs.mode == 'publish'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
           EXPECTED_CRATE_OWNER: luqizheng
@@ -195,12 +222,12 @@ jobs:
           if [[ "$CONTRACT_EXISTS" == "true" ]]; then check_owner artifact-contract; fi
           if [[ "$CLIENT_EXISTS" == "true" ]]; then check_owner cognivance-artifact-client; fi
       - name: publish artifact-contract to crates.io
-        if: needs.validate.outputs.contract_published != 'true'
+        if: inputs.mode == 'publish' && needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: cargo publish -p artifact-contract --locked
       - name: verify first-published artifact-contract owner
-        if: needs.validate.outputs.contract_exists != 'true' && needs.validate.outputs.contract_published != 'true'
+        if: inputs.mode == 'publish' && needs.validate.outputs.contract_exists != 'true' && needs.validate.outputs.contract_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
           EXPECTED_CRATE_OWNER: luqizheng
@@ -222,7 +249,7 @@ jobs:
             }
           echo "first-published artifact-contract owner verified: $EXPECTED_CRATE_OWNER"
       - name: wait for artifact-contract sparse index propagation
-        if: needs.validate.outputs.client_published != 'true'
+        if: inputs.mode == 'publish' && needs.validate.outputs.client_published != 'true'
         env:
           SDK_VERSION: ${{ needs.validate.outputs.sdk_version }}
         run: |
@@ -237,12 +264,12 @@ jobs:
           echo "artifact-contract $SDK_VERSION did not appear in the crates.io sparse index" >&2
           exit 1
       - name: publish cognivance-artifact-client to crates.io
-        if: needs.validate.outputs.client_published != 'true'
+        if: inputs.mode == 'publish' && needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
         run: cargo publish -p cognivance-artifact-client --locked
       - name: verify first-published cognivance-artifact-client owner
-        if: needs.validate.outputs.client_exists != 'true' && needs.validate.outputs.client_published != 'true'
+        if: inputs.mode == 'publish' && needs.validate.outputs.client_exists != 'true' && needs.validate.outputs.client_published != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_RELEASE_PUBLIC }}
           EXPECTED_CRATE_OWNER: luqizheng
@@ -264,8 +291,27 @@ jobs:
             }
           echo "first-published cognivance-artifact-client owner verified: $EXPECTED_CRATE_OWNER"
       - name: login GHCR
+        if: inputs.mode == 'bootstrap-ghcr' || inputs.mode == 'publish'
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: bootstrap GHCR packages only (no crates or release tags)
+        if: inputs.mode == 'bootstrap-ghcr'
+        env:
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="ghcr.io/${GITHUB_REPOSITORY,,}"
+          worker="$api/artifact-worker"
+          bootstrap_tag="bootstrap-${RELEASE_SHA::12}"
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -t "$api:$bootstrap_tag" .
+          docker build --build-arg ARTIFACT_GIT_SHA="$RELEASE_SHA" -f Dockerfile.worker -t "$worker:$bootstrap_tag" .
+          docker push "$api:$bootstrap_tag"
+          docker push "$worker:$bootstrap_tag"
+          echo "GHCR packages created. They are expected to be Private initially."
+          echo "Set BOTH packages to Public and verify repository linkage and minimal write/admin access before dispatching mode=publish."
+
       - name: build, inspect, and publish digest-guarded GHCR tags
+        if: inputs.mode == 'publish'
         env:
           IMAGE_VERSION: ${{ needs.validate.outputs.version }}
           RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
@@ -348,6 +394,7 @@ jobs:
           publish_exact_tag "$worker:$staging_tag" "$worker:$sha_tag"
 
   create-release:
+    if: inputs.mode == 'publish'
     name: create GitHub Release
     needs: publish
     runs-on: ubuntu-latest
