@@ -17,6 +17,10 @@ Idevance **Artifact Service** —— Idevance 生态的独立制品基础设施�
 - `ART-02`：实施前置核验（两个 P0：授权委托、file-service 上传协议）
 - 本仓库实施报告：`docs/implementation/artifact-service/`
 
+## Central Idevance Protocol Registry
+
+Cross-repository communication contracts are indexed in the [Idevance Protocol Registry](https://github.com/Idevance/dev-ai-om/tree/main/protocol). Before implementing or changing an integration, consult the [Protocol Catalog](https://github.com/Idevance/dev-ai-om/blob/main/protocol/catalog/README.md), use its Protocol ID, and follow this repository's AGENTS.md protocol-first rule. Local machine-readable schemas remain owned here and must stay aligned with the central behavioral record.
+
 ## 工程结构
 
 ```text
