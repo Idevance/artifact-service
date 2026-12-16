@@ -7,6 +7,15 @@
 - Do not claim blocked operations are available. Keep P0 authorization and File Service protocol gates explicit.
 
 
+## Central Idevance documentation authority (mandatory)
+
+- `Idevance/dev-ai-om` is the single authoritative home for Idevance project-level product/system architecture, Owner decisions, requirements, plans, cross-repository protocols, security/governance policies, audits and reviews.
+- Read and follow the [Documentation Authority and Migration Policy](https://github.com/Idevance/dev-ai-om/blob/main/docs/governance/DOCUMENTATION-AUTHORITY-AND-MIGRATION-POLICY.md) and the [Cross-Repository Documentation Migration Register](https://github.com/Idevance/dev-ai-om/blob/main/docs/governance/CROSS-REPOSITORY-DOCUMENTATION-MIGRATION-REGISTER.md).
+- This repository remains authoritative for its source code, migrations/schema-as-coded, tests, CI/runtime evidence, provider-owned machine-readable schemas and local build/test/operation instructions.
+- Local project-level architecture, ADRs, policies and protocols are migration sources, not competing authorities. Follow current central documents; when a material conflict or unresolved central gap affects work, stop the affected change and raise it for central resolution.
+- Preserve local implementation detail and historical evidence; do not silently rewrite or delete source history. A central Draft/Proposed document does not authorize implementation.
+
+
 ## Cross-repository protocol registry (mandatory)
 
 - Central Idevance protocol registry: https://github.com/Idevance/dev-ai-om/tree/main/protocol
